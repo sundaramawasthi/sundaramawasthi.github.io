@@ -182,6 +182,7 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           children: [
             _hero(),
+            _stats(),
             block(
               'about',
               'About',
@@ -300,6 +301,40 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _stats() {
+    final scheme = Theme.of(context).colorScheme;
+    final items = <List<String>>[
+      [projects.length.toString(), 'Projects'],
+      ['13', 'Newsletter editions'],
+      [videos.length.toString(), 'YouTube videos'],
+      [certs.length.toString(), 'Certificates'],
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1040),
+          child: Wrap(spacing: 16, runSpacing: 16, children: [
+            for (final i in items)
+              SizedBox(
+                width: 190,
+                child: Card(
+                  color: scheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(i[0], style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: scheme.onPrimaryContainer)),
+                      Text(i[1], style: TextStyle(color: scheme.onPrimaryContainer)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _hero() {
     return Container(
       width: double.infinity,
@@ -322,6 +357,8 @@ class _HomePageState extends State<HomePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Hello, I am', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700, fontSize: 18)),
+                    const SizedBox(height: 4),
                     Text('Sundram Awasthi', style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 12),
                     Text(
@@ -748,19 +785,16 @@ class _ContactFormState extends State<ContactForm> {
 }
 
 Future<void> loginDialog(BuildContext context) async {
-  final email = TextEditingController(text: adminEmail);
-  final pass = TextEditingController();
   String? err;
   await showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(
-        title: const Text('Admin login'),
+        title: const Text('Admin sign in'),
         content: SizedBox(
           width: 380,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
-            TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+            const Text('Sign in with the admin Google account to manage subjects and notes.'),
             if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: Colors.red))),
           ]),
         ),
@@ -769,13 +803,13 @@ Future<void> loginDialog(BuildContext context) async {
           FilledButton(
             onPressed: () async {
               try {
-                await FirebaseAuth.instance.signInWithEmailAndPassword(email: email.text.trim(), password: pass.text);
+                await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
                 if (ctx.mounted) Navigator.pop(ctx);
               } on FirebaseAuthException catch (e) {
                 set(() => err = e.message ?? e.code);
               }
             },
-            child: const Text('Sign in'),
+            child: const Text('Sign in with Google'),
           ),
         ],
       ),
