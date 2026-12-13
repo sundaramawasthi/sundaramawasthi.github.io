@@ -1,22 +1,28 @@
 # Sundram Awasthi: portfolio
 
-Live site: https://sundaramawasthi.github.io
+Live at https://sundramportfolios.netlify.app and https://sundaramawasthi.github.io
 
-A static portfolio (HTML, CSS and JavaScript) with light and dark themes.
+A Flutter web app with Firebase (free Spark plan) as the backend.
 
-## Adding notes
+## Editing the site
 
-Each subject has a folder under `notes/`:
+You do not need to change code to update the portfolio.
 
-- `notes/mtech/<subject>/` for M.Tech subjects
-- `notes/gate/<subject>/` for GATE CS subjects
+1. Open the site and click **Admin login** at the bottom of the page.
+2. Sign in with Google as the admin account.
+3. Use the pencil and bin buttons on any card, the **Add** buttons on each section, and **Edit profile** at the top.
+4. To attach documents, click the pencil (or the folder button) on a subject or card. You can create folders and subfolders, upload PDFs and images, and add links.
 
-To add notes: open the folder on GitHub, choose **Add file → Upload files**, drag in your PDFs or images, and commit. The "Notes by subject" section of the site lists new files automatically within a minute or two. The `README.md` inside each folder is hidden from the list.
+Changes are saved in Firestore and appear on both addresses straight away.
 
-## Adding a photo
+## How it is built
 
-Upload a square image named `photo.jpg` into the `assets/` folder. It replaces the initials on the home page.
+- lib/data.dart: built-in content. Edits made on the site override it.
+- lib/main.dart: page layout and sections.
+- lib/ui.dart: cards, grid and animations.
+- lib/admin.dart: edit windows for cards, profile, headings and subjects.
+- lib/docs.dart: folder and file manager. Files are stored in pieces in Firestore, so no paid Storage plan is needed.
+- lib/store.dart: reads Firestore and merges it with the built-in content.
+- firebase/firestore.rules: database rules. Everyone can read; only the admin can write; anyone can send a contact message.
 
-## Editing text
-
-Page text is in `index.html`. Projects, certificates, videos, papers and subject lists are at the top of `app.js`.
+Every push to main is built and deployed by GitHub Actions (GitHub Pages) and by Netlify (netlify.toml).
