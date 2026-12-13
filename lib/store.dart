@@ -30,18 +30,46 @@ class Note {
   }
 }
 
+/// A folder, PDF, image or link stored for one card ("owner").
+class FileEntry {
+  final String id, owner, parent, kind, title, url, mime;
+  final int chunks, size, ts;
+  const FileEntry(this.id, this.owner, this.parent, this.kind, this.title, this.url, this.mime, this.chunks, this.size, this.ts);
+
+  bool get isFolder => kind == 'folder';
+
+  static FileEntry fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data() ?? const <String, dynamic>{};
+    final t = m['createdAt'];
+    return FileEntry(
+      d.id,
+      str(m, 'owner', ''),
+      str(m, 'parent', ''),
+      str(m, 'kind', 'link'),
+      str(m, 'title', 'Untitled'),
+      str(m, 'url', ''),
+      str(m, 'mime', ''),
+      numOf(m, 'chunks', 0).toInt(),
+      numOf(m, 'size', 0).toInt(),
+      t is Timestamp ? t.millisecondsSinceEpoch : 1 << 50,
+    );
+  }
+}
+
 class Site {
   final Map<String, String> p;
   final Map<String, List<Item>> items;
   final List<Subj> subjects;
   final Map<String, List<Note>> notes;
+  final Map<String, List<FileEntry>> files;
   final bool admin;
-  const Site(this.p, this.items, this.subjects, this.notes, this.admin);
+  const Site(this.p, this.items, this.subjects, this.notes, this.files, this.admin);
 
   String t(String k) => p[k] ?? '';
   List<Item> of(String section) => items[section] ?? const <Item>[];
   List<String> csv(String k) => t(k).split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   List<String> lines(String k) => t(k).split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+  int fileCount(String owner) => (files[owner] ?? const <FileEntry>[]).where((f) => !f.isFolder).length;
   num nextOrder(String section) {
     num m = 0;
     for (final i in of(section)) {
@@ -50,7 +78,7 @@ class Site {
     return m + 10;
   }
 
-  static Site build(List<Doc> itemDocs, List<Doc> siteDocs, List<Doc> subjDocs, List<Doc> noteDocs, bool admin) {
+  static Site build(List<Doc> itemDocs, List<Doc> siteDocs, List<Doc> subjDocs, List<Doc> fileDocs, bool admin) {
     final p = Map<String, String>.of(defaultProfile);
     for (final d in siteDocs) {
       if (d.id != 'profile') continue;
@@ -96,14 +124,11 @@ class Site {
         return c != 0 ? c : a.title.compareTo(b.title);
       });
 
-    final notes = <String, List<Note>>{};
-    for (final d in noteDocs) {
-      final n = Note.fromDoc(d);
-      (notes[n.subjectId] ??= <Note>[]).add(n);
+    final files = <String, List<FileEntry>>{};
+    for (final d in fileDocs) {
+      final f = FileEntry.fromDoc(d);
+      (files[f.owner] ??= <FileEntry>[]).add(f);
     }
-    for (final l in notes.values) {
-      l.sort((a, b) => b.ts.compareTo(a.ts));
-    }
-    return Site(p, items, subjects, notes, admin);
+    return Site(p, items, subjects, const <String, List<Note>>{}, files, admin);
   }
 }
