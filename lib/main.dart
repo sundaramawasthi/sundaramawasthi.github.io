@@ -223,7 +223,6 @@ class _HomePageState extends State<HomePage> {
           if (s.admin) adminBanner(s),
           hero(s, initials),
           stats(s),
-          skillsRibbon(s),
           about(s),
           achievements(s),
           experience(s),
