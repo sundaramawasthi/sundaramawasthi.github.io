@@ -531,7 +531,8 @@ class GridCard extends StatelessWidget {
   final int seed;
   final bool play;
   final double aspect;
-  final VoidCallback? onTap, onEdit, onDelete;
+  final VoidCallback? onTap, onEdit, onDelete, onFiles;
+  final int files;
   const GridCard({
     super.key,
     required this.title,
@@ -547,6 +548,8 @@ class GridCard extends StatelessWidget {
     this.onTap,
     this.onEdit,
     this.onDelete,
+    this.onFiles,
+    this.files = 0,
   });
 
   @override
@@ -593,11 +596,29 @@ class GridCard extends StatelessWidget {
                     child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
                   ),
                 ),
-              if (onEdit != null || onDelete != null)
+              if (files > 0 && onFiles != null)
+                Positioned(
+                  left: 8,
+                  bottom: 8,
+                  child: GestureDetector(
+                    onTap: onFiles,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(99)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.folder, size: 15, color: Colors.white),
+                        const SizedBox(width: 5),
+                        Text(files.toString() + (files == 1 ? ' file' : ' files'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                  ),
+                ),
+              if (onEdit != null || onDelete != null || onFiles != null)
                 Positioned(
                   top: 8,
                   right: 8,
                   child: Row(children: [
+                    if (onFiles != null) _mini(Icons.folder_copy_outlined, files > 0 ? 'Documents' : 'Add documents', onFiles!),
                     if (onEdit != null) _mini(Icons.edit, 'Edit', onEdit!),
                     if (onDelete != null) _mini(Icons.delete_outline, 'Remove', onDelete!),
                   ]),
