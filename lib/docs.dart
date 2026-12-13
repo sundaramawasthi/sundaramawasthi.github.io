@@ -80,8 +80,8 @@ Future<void> openDocuments(BuildContext context, {required String owner, require
 
 class DocsBrowser extends StatefulWidget {
   final String owner, title;
-  final bool admin;
-  const DocsBrowser({super.key, required this.owner, required this.title, required this.admin});
+  final bool admin, embedded;
+  const DocsBrowser({super.key, required this.owner, required this.title, required this.admin, this.embedded = false});
   @override
   State<DocsBrowser> createState() => _DocsBrowserState();
 }
@@ -357,7 +357,7 @@ class _DocsBrowserState extends State<DocsBrowser> {
               ]),
             ),
           ),
-          IconButton(tooltip: 'Close', color: Colors.white, icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+          if (!widget.embedded) IconButton(tooltip: 'Close', color: Colors.white, icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
         ]),
       ),
       if (widget.admin)
