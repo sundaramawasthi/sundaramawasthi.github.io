@@ -185,10 +185,10 @@ final List<Item> defaultItems = [
     ['Internship certificate: Data Science with Python', 'Maincrafts Technology · Dec 2025', '', 'https://drive.google.com/file/d/1Zu0dum_l0WyoZER5b9khYG_Kp2EAasLS/view', 'Internship'],
     ['CCC: Course on Computer Concepts', 'NIELIT · Sep 2024', '', '', 'Computer'],
     ['Learning Python', 'Certificate of completion', '', 'https://drive.google.com/file/d/1icrZbSDRKsQXhsvrmZdEV1tosOhkB5r1/view', 'Python'],
-    ['SQL Programming', 'LinkedIn · Oct 2021', '', 'https://drive.google.com/file/d/1IFhoZHrjzbzjbzT1YFfe9VhFUAI9GLaM/view', 'SQL'],
+    ['SQL Programming', 'LinkedIn · Oct 2021', '', '', 'SQL'],
     ['Online Quiz on Programming', 'K.S. Rangasamy College of Arts and Science · Jun 2021', '', 'https://drive.google.com/file/d/1rp92C6pyeAow9XCoZqmB6-dhsMOt1kJn/view', 'Programming'],
-    ['Sports certificate', 'Sagar Institute of Technology and Management · Jun 2019', '', 'https://drive.google.com/file/d/1o_kui3XG-CHRLpqh-qaYgFzBTYhUG5Tl/view', 'Sports'],
-    ['National Cadet Corps certificate', 'Ministry of Defence, India · 2017', '', 'https://drive.google.com/file/d/1ojzI5-aFzwTg7H6EHMFosDUZ1ey9HC-1/view', 'NCC'],
+    ['Sports certificate', 'Sagar Institute of Technology and Management · Jun 2019', '', '', 'Sports'],
+    ['National Cadet Corps certificate', 'Ministry of Defence, India · 2017', '', '', 'NCC'],
   ]),
   ..._mk('projects', [
     _project('Algorithms-lab', '16 Python experiments from the Computability and Complexity of Algorithms lab, with the lab file and complexity notes.', 'Python'),
