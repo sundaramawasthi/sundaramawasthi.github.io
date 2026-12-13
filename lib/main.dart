@@ -755,6 +755,8 @@ class _HomePageState extends State<HomePage> {
                         aspect: 2.4,
                         footer: s.fileCount('subj:' + x.id) == 0 ? (s.admin ? 'Open to add notes' : 'Notes coming soon') : (s.fileCount('subj:' + x.id).toString() + ' files · open'),
                         onTap: () => openDocuments(context, owner: 'subj:' + x.id, title: x.title, admin: s.admin),
+                        files: s.fileCount('subj:' + x.id),
+                        onFiles: () => openDocuments(context, owner: 'subj:' + x.id, title: x.title, admin: s.admin),
                         onEdit: s.admin ? () => editSubject(context, s, s: x) : null,
                         onDelete: s.admin ? () => hideSubject(context, x) : null,
                       ),
