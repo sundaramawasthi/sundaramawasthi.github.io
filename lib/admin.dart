@@ -157,6 +157,8 @@ class _ImageFieldState extends State<ImageField> {
 
 const sectionNames = <String, String>{
   'education': 'education',
+  'achievements': 'achievement',
+  'knowwithme': 'Know With Me edition',
   'experience': 'experience',
   'certs': 'certificate',
   'projects': 'project',
@@ -168,6 +170,8 @@ const sectionNames = <String, String>{
 
 const sectionFields = <String, List<String>>{
   'education': ['Degree or course', 'Institution', 'Dates and details', 'Link (optional)', 'Status, e.g. Pursuing'],
+  'achievements': ['Achievement', 'Issued by and date', 'Description', 'Link to proof (optional)', 'Label, e.g. Teaching'],
+  'knowwithme': ['Edition title', 'Short line (optional)', 'Summary', 'LinkedIn article link', 'Topic, e.g. Economy'],
   'experience': ['Role', 'Organisation and dates', 'Description', 'Link (optional)', 'Type, e.g. Internship'],
   'certs': ['Certificate', 'Issuer and date', 'Details (optional)', 'Credential link (optional)', 'Label, e.g. SQL'],
   'projects': ['Project name', 'Short line (optional)', 'Description', 'Link (GitHub or live site)', 'Category, e.g. Flutter'],
@@ -248,8 +252,8 @@ const profileFields = <List<String>>[
   ['bio', 'Short bio'],
   ['skills', 'Skills (comma separated)'],
   ['currently', 'Currently (one item per line)'],
-  ['newsletterCount', 'Number of newsletter editions'],
-  ['newsletterUrl', 'Newsletter link'],
+  ['newsletterUrl', 'AI/ML newsletter link'],
+  ['knowwithmeUrl', 'Know With Me newsletter link'],
   ['github', 'GitHub link'],
   ['linkedin', 'LinkedIn link'],
   ['youtube', 'YouTube link'],
