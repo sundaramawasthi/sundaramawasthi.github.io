@@ -60,8 +60,8 @@ const navItems = <String, String>{
   'about': 'About',
   'achievements': 'Achievements',
   'experience': 'Experience',
-  'projects': 'Projects',
   'research': 'Research',
+  'projects': 'Projects',
   'writing': 'Newsletter',
   'videos': 'YouTube',
   'documents': 'Documents',
@@ -228,8 +228,9 @@ class _HomePageState extends State<HomePage> {
           about(s),
           achievements(s),
           experience(s),
-          projects(s),
           research(s),
+          certificates(s),
+          projects(s),
           newsletter(s),
           videos(s),
           documents(s),
@@ -582,19 +583,18 @@ class _HomePageState extends State<HomePage> {
       Icons.work,
       onAdd: () => editItem(context, s, 'experience'),
       addLabel: 'Add experience',
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        grid(cards(s, s.of('experience'), Icons.work, aspect: 2.4)),
-        const SizedBox(height: 48),
-        section(
-          s,
-          'experience',
-          Icons.workspace_premium,
-          headingId: 'certs',
-          onAdd: () => editItem(context, s, 'certs'),
-          addLabel: 'Add certificate',
-          grid(minWidth: 260, cards(s, s.of('certs'), Icons.workspace_premium, aspect: 2.4, footer: 'View credential')),
-        ),
-      ]),
+      grid(cards(s, s.of('experience'), Icons.work, aspect: 2.4)),
+    );
+  }
+
+  Widget certificates(Site s) {
+    return section(
+      s,
+      'certs',
+      Icons.workspace_premium,
+      onAdd: () => editItem(context, s, 'certs'),
+      addLabel: 'Add certificate',
+      grid(minWidth: 260, cards(s, s.of('certs'), Icons.workspace_premium, aspect: 2.4, footer: 'View credential')),
     );
   }
 
