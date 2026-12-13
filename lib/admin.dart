@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as im;
 
 import 'data.dart';
+import 'docs.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -153,6 +154,32 @@ class _ImageFieldState extends State<ImageField> {
   }
 }
 
+// ---------------------------------------------------------------- Documents inside the edit window
+
+Widget _docsBox(String owner, String title) => Builder(
+      builder: (context) {
+        final cs = Theme.of(context).colorScheme;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const SizedBox(height: 6),
+          const Text('Documents: PDFs, images and links', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text('Changes here are saved straight away.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Container(
+            height: 420,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: cs.outlineVariant)),
+            child: DocsBrowser(owner: owner, title: title, admin: true, embedded: true),
+          ),
+        ]);
+      },
+    );
+
+Widget _docsLater() => const Padding(
+      padding: EdgeInsets.only(top: 6),
+      child: Text('Documents: save this new card first, then click its pencil again to upload PDFs, images or links.'),
+    );
+
 // ---------------------------------------------------------------- Cards in every section
 
 const sectionNames = <String, String>{
@@ -201,6 +228,7 @@ Future<void> editItem(BuildContext context, Site site, String section, {Item? it
       _tf(tag, f[4]),
       _tf(order, 'Position (smaller numbers come first)'),
       ImageField(value: img, label: section == 'videos' ? 'Thumbnail (leave empty to use the YouTube one)' : 'Card image'),
+      if (item != null) _docsBox('item:' + item.id, item.title) else _docsLater(),
     ]),
   );
   if (ok != true || !context.mounted) return;
@@ -318,6 +346,7 @@ Future<void> editSubject(BuildContext context, Site site, {Subj? s, String group
         ),
         _tf(order, 'Position (smaller numbers come first)'),
         ImageField(value: img, label: 'Subject image'),
+        if (s != null) _docsBox('subj:' + s.id, s.title) else _docsLater(),
       ]),
     ),
   );
