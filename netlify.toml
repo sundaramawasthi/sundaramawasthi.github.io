@@ -1,0 +1,17 @@
+# Netlify builds the Flutter web app from this repository.
+[build]
+  publish = "build/web"
+  command = """
+    if [ ! -d "$HOME/flutter" ]; then git clone https://github.com/flutter/flutter.git -b stable --depth 1 "$HOME/flutter"; fi
+    export PATH="$HOME/flutter/bin:$PATH"
+    flutter config --enable-web
+    flutter create --platforms=web --project-name portfolio --org dev.sundram .
+    flutter pub get
+    flutter build web --release
+  """
+
+# Single-page app: send every path to index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
