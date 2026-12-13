@@ -56,6 +56,7 @@ class _PortfolioAppState extends State<PortfolioApp> {
 
 const navItems = <String, String>{
   'about': 'About',
+  'achievements': 'Achievements',
   'experience': 'Experience',
   'projects': 'Projects',
   'research': 'Research',
@@ -156,7 +157,7 @@ class _HomePageState extends State<HomePage> {
   // ---------------------------------------------------------------- Page shell
 
   Widget page(Site s) {
-    final wide = MediaQuery.sizeOf(context).width > 1080;
+    final wide = MediaQuery.sizeOf(context).width > 1240;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final initials = s.t('name').split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join().toUpperCase();
     return Scaffold(
@@ -222,7 +223,9 @@ class _HomePageState extends State<HomePage> {
           if (s.admin) adminBanner(s),
           hero(s, initials),
           stats(s),
+          skillsRibbon(s),
           about(s),
+          achievements(s),
           experience(s),
           projects(s),
           research(s),
@@ -284,6 +287,7 @@ class _HomePageState extends State<HomePage> {
                       style: (headingId == null ? Theme.of(context).textTheme.headlineMedium : Theme.of(context).textTheme.titleLarge)?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     if (sub.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15))),
+                    const Padding(padding: EdgeInsets.only(top: 10), child: GrowBar()),
                   ]),
                 ),
               ]),
@@ -417,7 +421,7 @@ class _HomePageState extends State<HomePage> {
   Widget stats(Site s) {
     final items = <List<Object>>[
       [s.of('projects').length, 'Projects', Icons.rocket_launch],
-      [int.tryParse(s.t('newsletterCount')) ?? 0, 'Newsletter editions', Icons.auto_stories],
+      [s.of('newsletter').length + s.of('knowwithme').length, 'Newsletter editions', Icons.auto_stories],
       [s.of('videos').length, 'YouTube videos', Icons.smart_display],
       [s.of('certs').length, 'Certificates', Icons.workspace_premium],
       [s.subjects.length, 'Study subjects', Icons.menu_book],
@@ -460,6 +464,45 @@ class _HomePageState extends State<HomePage> {
   }
 
   // ---------------------------------------------------------------- Sections
+
+  Widget skillsRibbon(Site s) {
+    final skills = s.csv('skills');
+    if (skills.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Marquee(
+        speed: 45,
+        children: [
+          for (var k = 0; k < skills.length; k++)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(99),
+                gradient: LinearGradient(colors: coverGradients[k % coverGradients.length]),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.auto_awesome, size: 16, color: Colors.white),
+                const SizedBox(width: 6),
+                Text(skills[k], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget achievements(Site s) {
+    return section(
+      s,
+      'achievements',
+      Icons.emoji_events,
+      tint: true,
+      onAdd: () => editItem(context, s, 'achievements'),
+      addLabel: 'Add achievement',
+      grid(cards(s, s.of('achievements'), Icons.emoji_events, aspect: 2.6, footer: 'View')),
+    );
+  }
 
   Widget about(Site s) {
     final skills = s.csv('skills');
@@ -533,7 +576,6 @@ class _HomePageState extends State<HomePage> {
       s,
       'experience',
       Icons.work,
-      tint: true,
       onAdd: () => editItem(context, s, 'experience'),
       addLabel: 'Add experience',
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -560,6 +602,7 @@ class _HomePageState extends State<HomePage> {
       s,
       'projects',
       Icons.rocket_launch,
+      tint: true,
       onAdd: () => editItem(context, s, 'projects'),
       addLabel: 'Add project',
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -580,7 +623,6 @@ class _HomePageState extends State<HomePage> {
       s,
       'research',
       Icons.science,
-      tint: true,
       onAdd: () => editItem(context, s, 'research'),
       addLabel: 'Add research',
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -604,12 +646,33 @@ class _HomePageState extends State<HomePage> {
       s,
       'writing',
       Icons.auto_stories,
-      onAdd: () => editItem(context, s, 'newsletter'),
-      addLabel: 'Add edition',
+      tint: true,
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FilledButton.icon(onPressed: () => openUrl(s.t('newsletterUrl')), icon: const Icon(Icons.open_in_new), label: const Text('Subscribe on LinkedIn')),
-        const SizedBox(height: 24),
-        grid(cards(s, s.of('newsletter'), Icons.auto_stories, aspect: 2.2, footer: 'Read the article')),
+        for (final n in [
+          ['newsletter', 'newsletterUrl', Icons.psychology, true, 0],
+          ['knowwithme', 'knowwithmeUrl', Icons.public, false, 1],
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Reveal(
+              child: NewsletterPanel(
+                title: s.t('sec_' + (n[0] as String) + '_t'),
+                subtitle: s.t('sec_' + (n[0] as String) + '_s'),
+                url: s.t(n[1] as String),
+                icon: n[2] as IconData,
+                colors: coverGradients[(n[4] as int) == 0 ? 0 : 6],
+                initiallyOpen: n[3] as bool,
+                count: s.of(n[0] as String).length,
+                cards: cards(s, s.of(n[0] as String), n[2] as IconData, aspect: 2.2, footer: 'Read the article'),
+                adminActions: s.admin
+                    ? [
+                        FilledButton.tonalIcon(onPressed: () => editItem(context, s, n[0] as String), icon: const Icon(Icons.add), label: const Text('Add edition')),
+                        OutlinedButton.icon(onPressed: () => editHeading(context, s, n[0] as String), icon: const Icon(Icons.title), label: const Text('Edit name')),
+                      ]
+                    : const <Widget>[],
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -622,7 +685,6 @@ class _HomePageState extends State<HomePage> {
       s,
       'videos',
       Icons.smart_display,
-      tint: true,
       onAdd: () => editItem(context, s, 'videos'),
       addLabel: 'Add video',
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -652,6 +714,7 @@ class _HomePageState extends State<HomePage> {
       s,
       'documents',
       Icons.menu_book,
+      tint: true,
       onAdd: () => editSubject(context, s, group: group),
       addLabel: 'Add subject',
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -705,7 +768,6 @@ class _HomePageState extends State<HomePage> {
       s,
       'contact',
       Icons.mail,
-      tint: true,
       grid(minWidth: 420, [
         Container(
           padding: const EdgeInsets.all(22),
@@ -768,6 +830,135 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => FirebaseAuth.instance.signOut(),
             child: Text('Sign out (' + (u.email ?? '') + (s.admin ? ')' : ', not an admin)')),
           ),
+      ]),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- Newsletter panel
+
+class NewsletterPanel extends StatefulWidget {
+  final String title, subtitle, url;
+  final int count;
+  final IconData icon;
+  final List<Color> colors;
+  final List<Widget> cards;
+  final List<Widget> adminActions;
+  final bool initiallyOpen;
+  const NewsletterPanel({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.url,
+    required this.count,
+    required this.icon,
+    required this.colors,
+    required this.cards,
+    this.adminActions = const <Widget>[],
+    this.initiallyOpen = false,
+  });
+  @override
+  State<NewsletterPanel> createState() => _NewsletterPanelState();
+}
+
+class _NewsletterPanelState extends State<NewsletterPanel> {
+  late bool open = widget.initiallyOpen;
+  final sc = ScrollController();
+
+  @override
+  void dispose() {
+    sc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
+        boxShadow: [BoxShadow(color: widget.colors.first.withValues(alpha: open ? 0.25 : 0.1), blurRadius: open ? 30 : 14, offset: const Offset(0, 10))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => setState(() => open = !open),
+            child: Ink(
+              decoration: BoxDecoration(gradient: LinearGradient(colors: widget.colors, begin: Alignment.topLeft, end: Alignment.bottomRight)),
+              padding: const EdgeInsets.all(22),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.2)),
+                  child: Icon(widget.icon, color: Colors.white, size: 30),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(widget.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 21)),
+                    if (widget.subtitle.isNotEmpty)
+                      Padding(padding: const EdgeInsets.only(top: 4), child: Text(widget.subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.85)))),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(99)),
+                        child: Text(widget.count.toString() + ' editions', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      ),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: widget.colors.first),
+                        onPressed: () => openUrl(widget.url),
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        label: const Text('Subscribe'),
+                      ),
+                    ]),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: open ? 'Close' : 'Open',
+                  child: AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 350),
+                    child: const Icon(Icons.expand_more, color: Colors.white, size: 36),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        if (widget.adminActions.isNotEmpty)
+          Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 0), child: Wrap(spacing: 8, runSpacing: 8, children: widget.adminActions)),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOutCubic,
+          alignment: Alignment.topCenter,
+          child: open
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
+                  child: Scrollbar(
+                    controller: sc,
+                    thumbVisibility: true,
+                    child: SingleChildScrollView(
+                      controller: sc,
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (var i = 0; i < widget.cards.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 16),
+                            child: SizedBox(width: 300, child: Reveal(delayMs: (i % 4) * 90, child: widget.cards[i])),
+                          ),
+                      ]),
+                    ),
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
       ]),
     );
   }
