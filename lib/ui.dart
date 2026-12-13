@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -277,6 +279,16 @@ class _Blobs extends CustomPainter {
             .createShader(Rect.fromCircle(center: center, radius: r));
       canvas.drawCircle(center, r, p);
     }
+    // Small particles drifting upwards.
+    final dot = Paint();
+    final cycle = t / (2 * math.pi);
+    for (var i = 0; i < 34; i++) {
+      final speed = 0.5 + (i % 5) * 0.18;
+      final x = size.width * (((i * 37) % 100) / 100) + 14 * math.sin(t * 2 + i);
+      final y = size.height - ((cycle * speed * size.height * 2 + i * 61) % (size.height + 20));
+      dot.color = colors[i % colors.length].withValues(alpha: 0.18 + (i % 4) * 0.06);
+      canvas.drawCircle(Offset(x, y), 1.6 + (i % 4) * 0.8, dot);
+    }
   }
 
   @override
@@ -348,6 +360,139 @@ class _AvatarRingState extends State<AvatarRing> with SingleTickerProviderStateM
   }
 }
 
+/// Tilts its child slightly in 3D towards the mouse pointer.
+class Tilt extends StatefulWidget {
+  final Widget child;
+  final double max;
+  const Tilt({super.key, required this.child, this.max = 0.07});
+  @override
+  State<Tilt> createState() => _TiltState();
+}
+
+class _TiltState extends State<Tilt> {
+  Offset p = Offset.zero;
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onHover: (e) {
+        final box = context.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) return;
+        final sz = box.size;
+        setState(() => p = Offset((e.localPosition.dx / sz.width) * 2 - 1, (e.localPosition.dy / sz.height) * 2 - 1));
+      },
+      onExit: (_) => setState(() => p = Offset.zero),
+      child: TweenAnimationBuilder<Offset>(
+        tween: Tween<Offset>(begin: Offset.zero, end: p),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        builder: (c, v, child) => Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.0012)
+            ..rotateX(-v.dy * widget.max)
+            ..rotateY(v.dx * widget.max),
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// An endless horizontally scrolling ribbon; pauses while the mouse is over it.
+class Marquee extends StatefulWidget {
+  final List<Widget> children;
+  final double height;
+  final double speed;
+  const Marquee({super.key, required this.children, this.height = 52, this.speed = 40});
+  @override
+  State<Marquee> createState() => _MarqueeState();
+}
+
+class _MarqueeState extends State<Marquee> with SingleTickerProviderStateMixin {
+  final GlobalKey _k = GlobalKey();
+  late final Ticker _t;
+  double x = 0;
+  double w = 0;
+  bool paused = false;
+  Duration last = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = createTicker((d) {
+      final dt = (d - last).inMicroseconds / 1e6;
+      last = d;
+      final box = _k.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) w = box.size.width;
+      if (paused || w <= 0) return;
+      setState(() => x = (x + widget.speed * dt) % w);
+    })
+      ..start();
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row({Key? key}) => Row(key: key, mainAxisSize: MainAxisSize.min, children: widget.children);
+    return MouseRegion(
+      onEnter: (_) => paused = true,
+      onExit: (_) => paused = false,
+      child: ClipRect(
+        child: SizedBox(
+          height: widget.height,
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            maxWidth: double.infinity,
+            child: Transform.translate(
+              offset: Offset(-x, 0),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [row(key: _k), row(), row()]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A gradient bar that grows from zero width when it scrolls into view.
+class GrowBar extends StatefulWidget {
+  final double width;
+  const GrowBar({super.key, this.width = 72});
+  @override
+  State<GrowBar> createState() => _GrowBarState();
+}
+
+class _GrowBarState extends State<GrowBar> {
+  final Key _k = UniqueKey();
+  bool go = false;
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return VisibilityDetector(
+      key: _k,
+      onVisibilityChanged: (i) {
+        if (!go && i.visibleFraction > 0.5 && mounted) setState(() => go = true);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        width: go ? widget.width : 0,
+        height: 4,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(4),
+          gradient: LinearGradient(colors: [cs.primary, cs.tertiary, const Color(0xFFEC4899)]),
+        ),
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------- Grid and cards
 
 Widget grid(List<Widget> children, {double minWidth = 300, double gap = 20}) {
@@ -407,7 +552,8 @@ class GridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Hover(
+    return Tilt(
+        child: Hover(
       onTap: onTap,
       builder: (h) => AnimatedContainer(
         duration: const Duration(milliseconds: 240),
@@ -488,6 +634,6 @@ class GridCard extends StatelessWidget {
           ),
         ]),
       ),
-    );
+    ));
   }
 }
