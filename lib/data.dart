@@ -69,9 +69,9 @@ class Subj {
 
 const groups = <String, String>{
   'mtech': 'M.Tech',
+  'net': 'UGC NET',
   'gate_cs': 'GATE CS',
   'gate_da': 'GATE DA',
-  'net': 'UGC NET',
 };
 
 List<Subj> _subjects(List<List<String>> r) => [
@@ -80,13 +80,26 @@ List<Subj> _subjects(List<List<String>> r) => [
     ];
 
 final List<Subj> defaultSubjects = _subjects([
-  ['mtech-algorithms', 'mtech', 'Algorithms', 'MCSC0014: sorting, divide and conquer, greedy, dynamic programming, graphs, complexity'],
-  ['mtech-data-analytics', 'mtech', 'Data Analytics', 'MCSC0013: probability, distributions, statistics, queueing, Markov chains'],
+  ['mtech-algorithms', 'mtech', 'Algorithms', 'Sorting, divide and conquer, greedy, dynamic programming, graphs and complexity'],
+  ['mtech-data-analytics', 'mtech', 'Data Analytics', 'Probability, distributions, statistics, queueing and Markov chains'],
   ['mtech-data-science', 'mtech', 'Data Science', 'Python, Pandas, NumPy, visualisation, SQL and workflows'],
-  ['mtech-machine-learning', 'mtech', 'Machine Learning', 'MCSE0007: regression, classification, SVM, ensembles, clustering, neural networks'],
-  ['mtech-ai-expert-systems', 'mtech', 'AI and Expert Systems', 'MCSC1007: search, logic, fuzzy sets, genetic algorithms, neural networks'],
-  ['mtech-research-methodology', 'mtech', 'Research Methodology', 'MCSE0010: research design, literature review, writing and ethics'],
+  ['mtech-machine-learning', 'mtech', 'Machine Learning', 'Regression, classification, SVM, ensembles, clustering and neural networks'],
+  ['mtech-ai-expert-systems', 'mtech', 'AI and Expert Systems', 'Search, logic, fuzzy sets, genetic algorithms and neural networks'],
+  ['mtech-research-methodology', 'mtech', 'Research Methodology', 'Research design, literature review, writing and ethics'],
   ['mtech-soft-skills', 'mtech', 'Soft Skills', 'Communication and professional skills'],
+  ['net-teaching-research', 'net', 'Teaching and Research Aptitude', 'Paper 1: teaching, learning, research methods and ethics'],
+  ['net-reasoning-di-ict', 'net', 'Reasoning, Data Interpretation and ICT', 'Paper 1: mathematical and logical reasoning, data interpretation, ICT'],
+  ['net-communication-env-education', 'net', 'Communication, Environment and Higher Education', 'Paper 1: comprehension, communication, people and environment, higher education system'],
+  ['net-discrete-structures', 'net', 'Discrete Structures and Optimization', 'Logic, sets, graphs, combinatorics, linear programming'],
+  ['net-computer-architecture', 'net', 'Computer System Architecture', 'Digital logic, data representation, CPU, memory and I/O'],
+  ['net-programming-languages', 'net', 'Programming Languages and Computer Graphics', 'C, C++, Java concepts and graphics fundamentals'],
+  ['net-dbms', 'net', 'Database Management Systems', 'ER model, SQL, normalisation, transactions, data warehousing'],
+  ['net-os', 'net', 'System Software and Operating Systems', 'Processes, scheduling, memory, files and system software'],
+  ['net-software-engineering', 'net', 'Software Engineering', 'Process models, requirements, design, testing and maintenance'],
+  ['net-dsa', 'net', 'Data Structures and Algorithms', 'Data structures, design techniques and complexity'],
+  ['net-toc-compilers', 'net', 'Theory of Computation and Compilers', 'Automata, grammars, Turing machines and compiler phases'],
+  ['net-networks', 'net', 'Data Communication and Computer Networks', 'Transmission, layers, routing, TCP/IP and security'],
+  ['net-ai', 'net', 'Artificial Intelligence', 'Search, knowledge representation, planning, NLP and fuzzy logic'],
   ['gate-engineering-mathematics', 'gate_cs', 'Engineering Mathematics', 'Linear algebra, calculus, probability and statistics'],
   ['gate-discrete-mathematics', 'gate_cs', 'Discrete Mathematics', 'Logic, sets, relations, graph theory and combinatorics'],
   ['gate-digital-logic', 'gate_cs', 'Digital Logic', 'Boolean algebra, combinational and sequential circuits'],
@@ -106,15 +119,28 @@ final List<Subj> defaultSubjects = _subjects([
   ['da-dbms-warehousing', 'gate_da', 'Database Management and Warehousing', 'SQL, normalisation, data warehousing'],
   ['da-machine-learning', 'gate_da', 'Machine Learning', 'Supervised and unsupervised learning'],
   ['da-ai', 'gate_da', 'Artificial Intelligence', 'Search, logic, reasoning under uncertainty'],
-  ['net-paper-1', 'net', 'UGC NET Paper 1', 'Teaching and research aptitude'],
-  ['net-paper-2-cs', 'net', 'UGC NET Paper 2: Computer Science', 'Computer science and applications'],
 ]);
 
-// Row layout: title, subtitle, body, url, tag, image
+String _slug(String s) {
+  final b = StringBuffer();
+  for (final c in s.toLowerCase().codeUnits) {
+    final ok = (c >= 97 && c <= 122) || (c >= 48 && c <= 57);
+    b.writeCharCode(ok ? c : 45);
+  }
+  var out = b.toString();
+  while (out.contains('--')) {
+    out = out.replaceAll('--', '-');
+  }
+  out = out.replaceAll(RegExp(r'^-+|-+$'), '');
+  return out.length > 48 ? out.substring(0, 48) : out;
+}
+
+// Row layout: title, subtitle, body, url, tag, image. The id comes from the title,
+// so reordering or removing built-in rows never moves edits to another card.
 List<Item> _mk(String section, List<List<String>> r) => [
       for (var i = 0; i < r.length; i++)
         Item(
-          id: section + '-' + i.toString(),
+          id: section + '-' + _slug(r[i][0]),
           section: section,
           title: r[i][0],
           subtitle: r[i][1],
@@ -128,9 +154,9 @@ List<Item> _mk(String section, List<List<String>> r) => [
     ];
 
 const _gh = 'https://github.com/sundaramawasthi/';
-const _og = 'https://opengraph.githubassets.com/1/sundaramawasthi/';
+const _li = 'https://www.linkedin.com/pulse/';
 
-List<String> _project(String name, String desc, String tag) => [name, '', desc, _gh + name, tag, _og + name];
+List<String> _project(String name, String desc, String tag) => [name, '', desc, _gh + name, tag];
 
 List<String> _video(String id, String title, String tag) =>
     [title, '', '', 'https://www.youtube.com/watch?v=' + id, tag, 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'];
@@ -138,23 +164,31 @@ List<String> _video(String id, String title, String tag) =>
 final List<Item> defaultItems = [
   ..._mk('education', [
     ['M.Tech, Computer Science and Engineering', 'GLA University, Mathura', 'Jul 2026 – Aug 2028', '', 'Pursuing'],
-    ['Diploma in Elementary Education (D.El.Ed)', 'Ramarpit Mahavidhalaya', 'Sep 2023 – present', '', 'Pursuing'],
+    ['Diploma in Elementary Education (D.El.Ed)', 'Ramarpit Mahavidhalaya, Barabanki', 'Batch 2023 · Completed 2026', '', 'Completed'],
     ['B.Tech, Computational Science', 'Sagar Institute of Technology and Management, Barabanki', 'Completed Aug 2022 · CGPA 7.8/10', '', 'Completed'],
   ]),
+  ..._mk('achievements', [
+    ['Qualified UPTET 2026', 'UPESSC · Primary level · Aug 2026', 'Passed the Uttar Pradesh Teacher Eligibility Test 2026 for the primary level.', '', 'Teaching'],
+    ['400+ subscribers on each newsletter', 'LinkedIn', 'AI/ML Prerequisites Journey and Know With Me are published weekly on LinkedIn.', '', 'Writing'],
+    ['Evaluated 100+ AI responses', 'Outlier · 2024 – 2025', 'Rated AI-generated answers for accuracy and clarity and gave structured feedback to improve language models.', '', 'AI'],
+  ]),
   ..._mk('experience', [
-    ['Data Science with Python intern', 'Maincrafts Technology · Sep – Dec 2025', 'Remote internship in data science with Python.', '', 'Internship'],
-    ['AI Writing Evaluator and Trainer', 'Outlier · Aug 2024 – Apr 2025', 'Freelance, remote.', '', 'Freelance'],
-    ['Flutter App Developer intern', 'GreetsApp · Dec 2021 – Mar 2022', 'App development with Flutter and Dart.', '', 'Internship'],
+    ['Data Science with Python intern', 'Maincrafts Technology · Sep – Dec 2025', 'Remote internship in data science with Python.', 'https://drive.google.com/file/d/1Zu0dum_l0WyoZER5b9khYG_Kp2EAasLS/view', 'Internship'],
+    ['AI Writing Evaluator and Trainer', 'Outlier · Aug 2024 – Apr 2025', 'Reviewed and rated AI-generated responses for accuracy and clarity, and gave structured feedback to improve language models.', '', 'Freelance'],
+    ['Flutter App Developer intern', 'GreetsApp (Zoob Labs) · Dec 2021 – Mar 2022', 'Built reusable UI components, fixed issues and helped ship feature updates for GreetsApp.', '', 'Internship'],
   ]),
   ..._mk('certs', [
     ['Introduction to Cybersecurity', 'Cisco Networking Academy · Jul 2026', '', '', 'Security'],
-    ['Deloitte Australia Data Analytics Job Simulation', 'Forage · Sep 2025', '', '', 'Data analytics'],
-    ['Introduction to Data Science Job Simulation', 'Commonwealth Bank (Forage) · Aug 2025', '', '', 'Data science'],
-    ['Data Visualization: Empowering Business with Effective Insights', 'Forage · Aug 2025', '', '', 'Visualisation'],
-    ['Internship certificate: Data Science with Python', 'Maincrafts Technology · Dec 2025', '', '', 'Internship'],
-    ['SQL Programming', 'LinkedIn · Oct 2021', '', '', 'SQL'],
-    ['Online Quiz on Programming', 'K.S. Rangasamy College of Arts and Science · Jun 2021', '', '', 'Programming'],
-    ['National Cadet Corps certificate', 'Ministry of Defence, India · 2017', '', '', 'NCC'],
+    ['Deloitte Australia Data Analytics Job Simulation', 'Forage · Sep 2025', '', 'https://www.theforage.com/completion-certificates/9PBTqmSxAf6zZTseP/io9DzWKe3PTsiS6GG_9PBTqmSxAf6zZTseP_vEDcbrMvS3okYxmCK_1759223290164_completion_certificate.pdf', 'Data analytics'],
+    ['Introduction to Data Science Job Simulation', 'Commonwealth Bank (Forage) · Aug 2025', '', 'https://forage-uploads-prod.s3.amazonaws.com/completion-certificates/2sNmYuurxgpFYawco/smwfytX3mcLboA9bf_2sNmYuurxgpFYawco_vEDcbrMvS3okYxmCK_1756137061776_completion_certificate.pdf', 'Data science'],
+    ['Data Visualization: Empowering Business with Effective Insights', 'Forage · Aug 2025', '', 'https://forage-uploads-prod.s3.amazonaws.com/completion-certificates/ifobHAoMjQs9s6bKS/MyXvBcppsW2FkNYCX_ifobHAoMjQs9s6bKS_vEDcbrMvS3okYxmCK_1756113111544_completion_certificate.pdf', 'Visualisation'],
+    ['Internship certificate: Data Science with Python', 'Maincrafts Technology · Dec 2025', '', 'https://drive.google.com/file/d/1Zu0dum_l0WyoZER5b9khYG_Kp2EAasLS/view', 'Internship'],
+    ['CCC: Course on Computer Concepts', 'NIELIT · Sep 2024', '', '', 'Computer'],
+    ['Learning Python', 'Certificate of completion', '', 'https://drive.google.com/file/d/1icrZbSDRKsQXhsvrmZdEV1tosOhkB5r1/view', 'Python'],
+    ['SQL Programming', 'LinkedIn · Oct 2021', '', 'https://drive.google.com/file/d/1IFhoZHrjzbzjbzT1YFfe9VhFUAI9GLaM/view', 'SQL'],
+    ['Online Quiz on Programming', 'K.S. Rangasamy College of Arts and Science · Jun 2021', '', 'https://drive.google.com/file/d/1rp92C6pyeAow9XCoZqmB6-dhsMOt1kJn/view', 'Programming'],
+    ['Sports certificate', 'Sagar Institute of Technology and Management · Jun 2019', '', 'https://drive.google.com/file/d/1o_kui3XG-CHRLpqh-qaYgFzBTYhUG5Tl/view', 'Sports'],
+    ['National Cadet Corps certificate', 'Ministry of Defence, India · 2017', '', 'https://drive.google.com/file/d/1ojzI5-aFzwTg7H6EHMFosDUZ1ey9HC-1/view', 'NCC'],
   ]),
   ..._mk('projects', [
     _project('Algorithms-lab', '16 Python experiments from the Computability and Complexity of Algorithms lab, with the lab file and complexity notes.', 'Python'),
@@ -182,14 +216,30 @@ final List<Item> defaultItems = [
     ['Inflation Forecast Combinations: The Indian Experience', 'John, J., Singh, S. and Kapur, M. (2020)', 'RBI Working Paper 11/2020', '', 'Paper'],
   ]),
   ..._mk('newsletter', [
-    ['Does yesterday\'s rain predict tomorrow\'s?', '', 'Four years of Seattle weather, analysed in Python.', 'https://www.linkedin.com/pulse/does-yesterdays-rain-predict-tomorrows-what-4-years-seattle-awasthi--lzksc/', 'Data analysis'],
-    ['Matplotlib: data visualization', '', 'Charts, histograms, scatter plots and subplots.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-matplotlib-data-visualization-charts-awasthi--0jhwc/', 'Visualisation'],
-    ['Pandas: DataFrames and cleaning', '', 'Filtering, GroupBy, merging and preparation.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-pandas-dataframes-data-cleaning-groupby-awasthi--z6fkc/', 'Pandas'],
-    ['NumPy day 11: math, NaN and saving arrays', '', 'Mathematical operations, statistics, broadcasting.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-day-11-numpy-mathematical-nan-saving-awasthi--sejgc/', 'NumPy'],
-    ['NumPy day 10: indexing and slicing', '', 'Indexing, reshaping, stacking and splitting.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-day-10-numpy-array-indexing-slicing-awasthi--jfhsc/', 'NumPy'],
-    ['NumPy day 9: basics and array creation', '', 'Getting started with arrays.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-day-9-numpy-basics-array-creation-awasthi--entic/', 'NumPy'],
-    ['Day 8: exception handling in Python', '', 'try, except and custom errors.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-day-8-exception-handling-python-sundram-awasthi--qltcc/', 'Python'],
-    ['Day 7: basic OOP in Python', '', 'Classes, objects and inheritance.', 'https://www.linkedin.com/pulse/ai-ml-prerequisites-day-7-basic-oops-python-final-sundram-awasthi--vedbc/', 'Python'],
+    ['Does yesterday\'s rain predict tomorrow\'s?', '', 'Four years of Seattle weather, analysed in Python.', _li + 'does-yesterdays-rain-predict-tomorrows-what-4-years-seattle-awasthi--lzksc/', 'Data analysis'],
+    ['Matplotlib: data visualization', '', 'Charts, histograms, scatter plots and subplots.', _li + 'ai-ml-prerequisites-matplotlib-data-visualization-charts-awasthi--0jhwc/', 'Visualisation'],
+    ['Pandas: DataFrames and cleaning', '', 'Filtering, GroupBy, merging and preparation.', _li + 'ai-ml-prerequisites-pandas-dataframes-data-cleaning-groupby-awasthi--z6fkc/', 'Pandas'],
+    ['NumPy day 11: math, NaN and saving arrays', '', 'Mathematical operations, statistics, broadcasting.', _li + 'ai-ml-prerequisites-day-11-numpy-mathematical-nan-saving-awasthi--sejgc/', 'NumPy'],
+    ['NumPy day 10: indexing and slicing', '', 'Indexing, reshaping, stacking and splitting.', _li + 'ai-ml-prerequisites-day-10-numpy-array-indexing-slicing-awasthi--jfhsc/', 'NumPy'],
+    ['NumPy day 9: basics and array creation', '', 'Getting started with arrays.', _li + 'ai-ml-prerequisites-day-9-numpy-basics-array-creation-awasthi--entic/', 'NumPy'],
+    ['Day 8: exception handling in Python', '', 'try, except and custom errors.', _li + 'ai-ml-prerequisites-day-8-exception-handling-python-sundram-awasthi--qltcc/', 'Python'],
+    ['Day 7: basic OOP in Python', '', 'Classes, objects and inheritance.', _li + 'ai-ml-prerequisites-day-7-basic-oops-python-final-sundram-awasthi--vedbc/', 'Python'],
+    ['Day 6: structured, reusable Python applications', '', 'Object-oriented programming foundations.', _li + 'ai-ml-prerequisites-day-6building-structured-reusable-awasthi--xop2c/', 'Python'],
+    ['Day 5: file handling, functions and recursion', '', 'Python foundations.', _li + 'ai-ml-prerequisites-day-5-file-handling-functions-sundram-awasthi--iusoc/', 'Python'],
+    ['Day 4: dictionaries, sets and loops', '', 'Python foundations.', _li + 'ai-ml-prerequisites-day-4-python-dictionaries-sets-loops-awasthi--gernc/', 'Python'],
+    ['Day 2 and 3: strings, lists and tuples', '', 'Python foundations.', _li + 'ai-ml-prerequisites-day-2-3-python-strings-lists-tuples-awasthi--luuxc/', 'Python'],
+    ['Python foundations: learning in public', '', 'The first edition of the series.', _li + 'ai-ml-prerequisites-python-foundations-learning-public-awasthi--tq0rc/', 'Python'],
+  ]),
+  ..._mk('knowwithme', [
+    ['Maharana Pratap: the warrior who never bowed', '', 'Courage, resilience and leadership from his life.', _li + 'maharana-pratap-warrior-who-never-bowed-sundram-awasthi--pcjyc/', 'History'],
+    ['Reserve Bank of India', '', 'Structure, key roles and leadership of the RBI.', _li + 'reserve-bank-india-sundram-awasthi--exb7c/', 'Economy'],
+    ['R.S. Gyaan', '', 'An edition of Know With Me.', _li + 'rsgyaan-sundram-awasthi--3tjnc/', 'General'],
+    ['China-Pakistan Economic Corridor (CPEC)', '', 'What the corridor is and why it matters.', _li + 'china-pakistan-economic-corridor-cpec-sundram-awasthi--mb9vc/', 'International relations'],
+    ['Impact of COVID-19 on the Indian economy', '', 'How the pandemic affected India\'s economy.', _li + 'impact-covid-19-indian-economy-sundram-awasthi-/', 'Economy'],
+    ['Nelson Mandela: the man who changed the world?', '', 'A look at his life and legacy.', _li + 'do-you-consider-nelson-mandela-man-who-changed-world-sundram-awasthi-/', 'History'],
+    ['Did you know how banks work?', '', 'Banking basics explained simply.', _li + 'did-you-know-how-banks-work-sundram-awasthi-/', 'Economy'],
+    ['Growth and development of the economy', '', 'The difference between growth and development.', _li + 'know-growth-development-economy-sundram-awasthi-/', 'Economy'],
+    ['ICOR: Incremental Capital Output Ratio', '', 'What ICOR measures and how to read it.', _li + 'know-icor-incremental-capital-output-ratio-sundram-awasthi-/', 'Economy'],
   ]),
   ..._mk('videos', [
     _video('Z5UhGqmyXJQ', 'Python: slicing, string functions and conditional statements', 'Python'),
@@ -202,11 +252,9 @@ final List<Item> defaultItems = [
     _video('hYtQvXO5ZCU', 'Techniques used with traditional data in data science, and data types', 'Data science'),
     _video('U8WRpaJwUDQ', 'What is data science? Data, team, business and processes', 'Data science'),
     _video('h-O1eG6nUgg', 'Journey of data science: introduction', 'Data science'),
-    _video('Z5mZcPe7s8s', 'Salient features of the Indian Constitution', 'Polity'),
     _video('Hg6f42GvEPU', 'Functions of the RBI', 'Economy'),
     _video('4K1vTSK7c1Y', 'Monetary Policy Committee (RBI)', 'Economy'),
     _video('yF6xJOnVSX8', 'Reserve Bank of India (economy)', 'Economy'),
-    _video('N__eCMSBplQ', 'Introduction: course for civil aspirants', 'UPSC'),
   ]),
 ];
 
@@ -217,9 +265,9 @@ const defaultProfile = <String, String>{
   'bio': 'M.Tech CSE student at GLA University working on AI/ML and data analytics. I build with Python, SQL and Flutter, write a weekly learning newsletter, teach on YouTube and share my notes openly.',
   'photo': '',
   'skills': 'Python, SQL, Pandas, NumPy, Matplotlib, Power BI, Tableau, Data cleaning, Statistics, Machine learning, Flutter, Dart, Firebase, Git, HTML and CSS',
-  'currently': 'Studying M.Tech subjects and preparing for GATE CS; notes are in Documents.\nIdea-to-Visual AI: research in progress.\nReading literature on AI and machine learning for inflation forecasting.\nPublishing the weekly newsletter and lessons on YouTube.',
-  'newsletterCount': '13',
+  'currently': 'Preparing for UGC NET (Computer Science) and studying M.Tech subjects; notes are in Documents.\nIdea-to-Visual AI: research in progress.\nReading literature on AI and machine learning for inflation forecasting.\nPublishing the weekly newsletter and lessons on YouTube.',
   'newsletterUrl': 'https://www.linkedin.com/newsletters/ai-ml-prerequisites-journeyai-7411057843367411712/',
+  'knowwithmeUrl': 'https://www.linkedin.com/newsletters/know-with-me-7097213732186918912/',
   'github': 'https://github.com/sundaramawasthi',
   'linkedin': 'https://www.linkedin.com/in/sundram-awasthi-97603b20b/',
   'youtube': 'https://www.youtube.com/@TechGSwithSundram',
@@ -227,6 +275,8 @@ const defaultProfile = <String, String>{
   'footer': '© 2026 Sundram Awasthi. Notes are shared for learning; please credit the source.',
   'sec_about_t': 'About',
   'sec_about_s': 'Education, skills and what I am doing now.',
+  'sec_achievements_t': 'Achievements',
+  'sec_achievements_s': 'Exams, milestones and recognition.',
   'sec_experience_t': 'Experience',
   'sec_experience_s': 'Internships and freelance work.',
   'sec_certs_t': 'Certificates',
@@ -237,10 +287,14 @@ const defaultProfile = <String, String>{
   'sec_research_s': 'What I am exploring.',
   'sec_papers_t': 'Literature review: papers read',
   'sec_papers_s': 'Recent work on AI and machine learning for inflation forecasting.',
-  'sec_writing_t': 'Newsletter',
-  'sec_writing_s': 'AI/ML Prerequisites Journey: a weekly newsletter on Python, math, NumPy, Pandas and visualisation.',
+  'sec_writing_t': 'Newsletters',
+  'sec_writing_s': 'Two weekly newsletters on LinkedIn. Open one to scroll through its editions.',
+  'sec_newsletter_t': 'AI/ML Prerequisites Journey',
+  'sec_newsletter_s': 'Python, math, NumPy, Pandas and visualisation for AI and ML.',
+  'sec_knowwithme_t': 'Know With Me',
+  'sec_knowwithme_s': 'Economy, political science, history and international relations.',
   'sec_videos_t': 'YouTube',
-  'sec_videos_s': 'TechGS with Sundram: Python, data science, quantitative aptitude and civil services topics.',
+  'sec_videos_s': 'TechGS with Sundram: Python, data science, quantitative aptitude and economy.',
   'sec_documents_t': 'Documents',
   'sec_documents_s': 'Study notes by subject. Open a subject to see its notes.',
   'sec_contact_t': 'Contact',
