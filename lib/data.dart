@@ -205,7 +205,7 @@ final List<Item> defaultItems = [
   ]),
   ..._mk('research', [
     ['Idea-to-Visual AI', 'Research in progress', 'Research in progress.', '', 'In progress'],
-    ['AI and machine learning for inflation forecasting', 'Review paper · Dec 2026', 'A Focused Review of Indian Consumer Price Index Inflation Forecasting and Emerging Large Language Model-Based Macroeconomic Nowcasting. Compares studies from 2019 to 2026 that forecast CPI inflation with statistical, machine learning, text and LLM methods. With Rajesh Kumar Tripathi and Rishi Agarwal, GLA University. Click to read the paper.', '', 'Review paper'],
+    ['AI and machine learning for inflation forecasting', 'Review paper · Dec 2026', 'A Focused Review of Indian Consumer Price Index Inflation Forecasting and Emerging Large Language Model-Based Macroeconomic Nowcasting. Compares studies from 2019 to 2026 that forecast CPI inflation with statistical, machine learning, text and LLM methods. With Rajesh Kumar Tripathi and Rishi Agarwal, GLA University. Click to read the paper.', 'https://sundramportfolios.netlify.app/papers/Sundram-Awasthi-CPI-Inflation-Review-Paper-2026.pdf', 'Review paper'],
   ]),
   ..._mk('papers', [
     ['Artificial Intelligence and Inflation Forecasts', 'Faria-e-Castro, M. and Leibovici, F. (2024)', 'Federal Reserve Bank of St. Louis Review, 106(12)', '', 'Paper'],
