@@ -649,7 +649,7 @@ class _HomePageState extends State<HomePage> {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final n in [
           ['newsletter', 'newsletterUrl', Icons.psychology, true, 0],
-          ['knowwithme', 'knowwithmeUrl', Icons.public, false, 1],
+          ['knowwithme', 'knowwithmeUrl', Icons.public, true, 1],
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 20),
