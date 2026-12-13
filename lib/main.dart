@@ -1,18 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
+import 'admin.dart';
 import 'data.dart';
 import 'firebase_config.dart';
-
-bool fbReady = false;
+import 'store.dart';
+import 'ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  VisibilityDetectorController.instance.updateInterval = const Duration(milliseconds: 60);
   if (firebaseConfigured) {
     try {
       await Firebase.initializeApp(options: firebaseOptions);
@@ -21,14 +21,6 @@ Future<void> main() async {
   }
   runApp(const PortfolioApp());
 }
-
-Future<void> openUrl(String url) async {
-  await launchUrl(Uri.parse(url), webOnlyWindowName: '_blank');
-}
-
-bool isAdmin(User? u) => u != null && u.email == adminEmail;
-
-typedef Doc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
 class PortfolioApp extends StatefulWidget {
   const PortfolioApp({super.key});
@@ -39,10 +31,15 @@ class PortfolioApp extends StatefulWidget {
 class _PortfolioAppState extends State<PortfolioApp> {
   ThemeMode mode = ThemeMode.system;
 
-  ThemeData _theme(Brightness b) => ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F6B5C), brightness: b),
-      );
+  ThemeData _theme(Brightness b) {
+    final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5), brightness: b, tertiary: const Color(0xFF06B6D4));
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: cs,
+      scaffoldBackgroundColor: cs.surface,
+      appBarTheme: AppBarTheme(backgroundColor: cs.surface.withValues(alpha: 0.92), scrolledUnderElevation: 2),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,9 +49,7 @@ class _PortfolioAppState extends State<PortfolioApp> {
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
       themeMode: mode,
-      home: HomePage(
-        onToggle: (bool isDark) => setState(() => mode = isDark ? ThemeMode.light : ThemeMode.dark),
-      ),
+      home: HomePage(onToggle: (bool isDark) => setState(() => mode = isDark ? ThemeMode.light : ThemeMode.dark)),
     );
   }
 }
@@ -70,6 +65,13 @@ const navItems = <String, String>{
   'contact': 'Contact',
 };
 
+const groupIcons = <String, IconData>{
+  'mtech': Icons.school,
+  'gate_cs': Icons.memory,
+  'gate_da': Icons.insights,
+  'net': Icons.menu_book,
+};
+
 class HomePage extends StatefulWidget {
   final void Function(bool isDark) onToggle;
   const HomePage({super.key, required this.onToggle});
@@ -78,63 +80,72 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final Map<String, GlobalKey> keys = {for (final k in navItems.keys) k: GlobalKey()};
+  final keys = <String, GlobalKey>{for (final k in navItems.keys) k: GlobalKey()};
+  final scroll = ScrollController();
+  final progress = ValueNotifier<double>(0);
+  final showTop = ValueNotifier<bool>(false);
+  String projectFilter = 'All';
+  String videoFilter = 'All';
+  String group = 'mtech';
+  String query = '';
+  Stream<User?>? authS;
+  Stream<QS>? itemsS, siteS, subjS, notesS;
 
-  void go(String id) {
-    final c = keys[id]?.currentContext;
-    if (c != null) {
-      Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
+  @override
+  void initState() {
+    super.initState();
+    scroll.addListener(() {
+      final p = scroll.position;
+      progress.value = p.maxScrollExtent <= 0 ? 0 : (p.pixels / p.maxScrollExtent).clamp(0.0, 1.0).toDouble();
+      showTop.value = p.pixels > 700;
+    });
+    if (fbReady) {
+      final db = FirebaseFirestore.instance;
+      authS = FirebaseAuth.instance.authStateChanges();
+      itemsS = db.collection('items').snapshots();
+      siteS = db.collection('site').snapshots();
+      subjS = db.collection('subjects').snapshots();
+      notesS = db.collection('notes').snapshots();
     }
   }
 
-  Color get muted => Theme.of(context).colorScheme.onSurfaceVariant;
-
-  Widget block(String id, String title, String? sub, Widget child) {
-    return Container(
-      key: keys[id],
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).dividerColor))),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-              if (sub != null)
-                Padding(padding: const EdgeInsets.only(top: 4, bottom: 20), child: Text(sub, style: TextStyle(color: muted)))
-              else
-                const SizedBox(height: 16),
-              child,
-            ],
-          ),
-        ),
-      ),
-    );
+  @override
+  void dispose() {
+    scroll.dispose();
+    progress.dispose();
+    showTop.dispose();
+    super.dispose();
   }
 
-  Widget infoCard(String title, String body, {String? tag, String? url}) {
-    return SizedBox(
-      width: 316,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: url == null ? null : () => openUrl(url),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                const SizedBox(height: 6),
-                Text(body, style: TextStyle(color: muted)),
-                if (tag != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Chip(label: Text(tag), visualDensity: VisualDensity.compact),
-                  ),
-              ],
+  void go(String id) {
+    final c = keys[id]?.currentContext;
+    if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 800), curve: Curves.easeInOutCubic);
+  }
+
+  void toTop() => scroll.animateTo(0, duration: const Duration(milliseconds: 800), curve: Curves.easeInOutCubic);
+
+  ColorScheme get cs => Theme.of(context).colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!fbReady) return page(Site.build(const [], const [], const [], const [], false));
+    return StreamBuilder<User?>(
+      stream: authS,
+      builder: (c, a) => StreamBuilder<QS>(
+        stream: itemsS,
+        builder: (c, i) => StreamBuilder<QS>(
+          stream: siteS,
+          builder: (c, s) => StreamBuilder<QS>(
+            stream: subjS,
+            builder: (c, sj) => StreamBuilder<QS>(
+              stream: notesS,
+              builder: (c, n) => page(Site.build(
+                i.data?.docs ?? const [],
+                s.data?.docs ?? const [],
+                sj.data?.docs ?? const [],
+                n.data?.docs ?? const [],
+                isAdmin(a.data),
+              )),
             ),
           ),
         ),
@@ -142,26 +153,33 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget entry(String title, String meta) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-          Text(meta, style: TextStyle(color: muted)),
-        ],
-      ),
-    );
-  }
+  // ---------------------------------------------------------------- Page shell
 
-  @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.of(context).size.width > 900;
+  Widget page(Site s) {
+    final wide = MediaQuery.sizeOf(context).width > 1080;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final initials = s.t('name').split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join().toUpperCase();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sundram Awasthi', style: TextStyle(fontWeight: FontWeight.w700)),
+        titleSpacing: 20,
+        title: InkWell(
+          onTap: toTop,
+          borderRadius: BorderRadius.circular(10),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+              ),
+              child: Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            ),
+            const SizedBox(width: 10),
+            Flexible(child: Text(s.t('name'), overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800))),
+          ]),
+        ),
         actions: [
           if (wide)
             for (final e in navItems.entries) TextButton(onPressed: () => go(e.key), child: Text(e.value)),
@@ -174,552 +192,592 @@ class _HomePageState extends State<HomePage> {
           IconButton(
             tooltip: 'Switch light and dark theme',
             onPressed: () => widget.onToggle(isDark),
-            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 400),
+              transitionBuilder: (c, a) => RotationTransition(turns: a, child: FadeTransition(opacity: a, child: c)),
+              child: Icon(isDark ? Icons.light_mode : Icons.dark_mode, key: ValueKey<bool>(isDark)),
+            ),
           ),
+          const SizedBox(width: 8),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(3),
+          child: ValueListenableBuilder<double>(
+            valueListenable: progress,
+            builder: (c, v, _) => LinearProgressIndicator(value: v, minHeight: 3, backgroundColor: Colors.transparent),
+          ),
+        ),
+      ),
+      floatingActionButton: ValueListenableBuilder<bool>(
+        valueListenable: showTop,
+        builder: (c, v, _) => AnimatedScale(
+          scale: v ? 1 : 0,
+          duration: const Duration(milliseconds: 250),
+          child: FloatingActionButton.small(onPressed: toTop, tooltip: 'Back to top', child: const Icon(Icons.arrow_upward)),
+        ),
       ),
       body: SingleChildScrollView(
-        child: Column(
-          children: [
-            _hero(),
-            _stats(),
-            block(
-              'about',
-              'About',
-              'Education, skills and what I am doing now.',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  entry('M.Tech, Computer Science and Engineering', 'GLA University, Mathura · Jul 2026 – Aug 2028'),
-                  entry('Diploma in Elementary Education (D.El.Ed)', 'Ramarpit Mahavidhalaya · Sep 2023 – present'),
-                  entry('B.Tech, Computational Science', 'Sagar Institute of Technology and Management, Barabanki · Completed Aug 2022 · CGPA 7.8/10'),
-                  const SizedBox(height: 8),
-                  const Text('Skills', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final s in ['Python', 'SQL', 'Pandas', 'NumPy', 'Matplotlib', 'Power BI', 'Tableau', 'Data cleaning', 'Statistics', 'Machine learning', 'Flutter', 'Dart', 'Firebase', 'Git', 'HTML and CSS'])
-                      Chip(label: Text(s), visualDensity: VisualDensity.compact),
-                  ]),
-                  const SizedBox(height: 20),
-                  const Text('Currently', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                  const SizedBox(height: 6),
-                  const Text('• Studying M.Tech subjects and preparing for GATE CS; notes are in Documents below.'),
-                  const Text('• Idea-to-Visual AI: research in progress.'),
-                  const Text('• Reading literature on AI and machine learning for inflation forecasting.'),
-                  const Text('• Publishing the weekly newsletter and lessons on YouTube.'),
-                ],
-              ),
-            ),
-            block(
-              'experience',
-              'Experience and certifications',
-              'Internships, freelance work and certificates.',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  entry('Data Science with Python intern', 'Maincrafts Technology · Sep – Dec 2025 · Remote'),
-                  entry('AI Writing Evaluator and Trainer', 'Outlier · Aug 2024 – Apr 2025 · Freelance, remote'),
-                  entry('Flutter App Developer intern', 'GreetsApp · Dec 2021 – Mar 2022'),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 16, runSpacing: 16, children: [for (final c in certs) infoCard(c[0], c[1])]),
-                ],
-              ),
-            ),
-            block(
-              'projects',
-              'Projects',
-              'Open source on GitHub. Tap a card to open the repository.',
-              Wrap(spacing: 16, runSpacing: 16, children: [
-                for (final p in projects) infoCard(p[0], p[1], tag: p[2], url: 'https://github.com/sundaramawasthi/' + p[0]),
-              ]),
-            ),
-            block(
-              'research',
-              'Research',
-              'What I am exploring.',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(spacing: 16, runSpacing: 16, children: [
-                    infoCard('Idea-to-Visual AI', 'Research in progress.'),
-                    infoCard('AI and machine learning for inflation forecasting', 'A literature review of recent work on forecasting inflation with machine learning, deep learning and generative AI.'),
-                  ]),
-                  const SizedBox(height: 24),
-                  const Text('Literature review: papers read', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                  const SizedBox(height: 8),
-                  for (final p in papers) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('• ' + p)),
-                ],
-              ),
-            ),
-            block(
-              'writing',
-              'Newsletter',
-              'AI/ML Prerequisites Journey: a weekly newsletter on Python, math, NumPy, Pandas and visualisation.',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () => openUrl('https://www.linkedin.com/newsletters/ai-ml-prerequisites-journeyai-7411057843367411712/'),
-                    icon: const Icon(Icons.open_in_new),
-                    label: const Text('Open the newsletter on LinkedIn'),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(spacing: 16, runSpacing: 16, children: [for (final n in newsletter) infoCard(n[0], n[1], url: n[2])]),
-                ],
-              ),
-            ),
-            block(
-              'videos',
-              'YouTube',
-              'TechGS with Sundram: Python, data science, quantitative aptitude and civil services topics.',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () => openUrl('https://www.youtube.com/@TechGSwithSundram'),
-                    icon: const Icon(Icons.play_circle_outline),
-                    label: const Text('Open the channel'),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(spacing: 16, runSpacing: 16, children: [
-                    for (final v in videos) infoCard(v[1], 'Watch on YouTube', tag: 'Video', url: 'https://www.youtube.com/watch?v=' + v[0]),
-                  ]),
-                ],
-              ),
-            ),
-            block(
-              'documents',
-              'Documents',
-              'My study notes by subject. Open a subject to see its notes.',
-              const DocsSection(),
-            ),
-            block('contact', 'Contact', 'Open to internships and collaboration in AI/ML and data analytics.', const ContactForm()),
-            const AdminFooter(),
-          ],
-        ),
+        controller: scroll,
+        child: Column(children: [
+          if (s.admin) adminBanner(s),
+          hero(s, initials),
+          stats(s),
+          about(s),
+          experience(s),
+          projects(s),
+          research(s),
+          newsletter(s),
+          videos(s),
+          documents(s),
+          contact(s),
+          footer(s),
+        ]),
       ),
     );
   }
 
-  Widget _stats() {
-    final scheme = Theme.of(context).colorScheme;
-    final items = <List<String>>[
-      [projects.length.toString(), 'Projects'],
-      ['13', 'Newsletter editions'],
-      [videos.length.toString(), 'YouTube videos'],
-      [certs.length.toString(), 'Certificates'],
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
-          child: Wrap(spacing: 16, runSpacing: 16, children: [
-            for (final i in items)
-              SizedBox(
-                width: 190,
-                child: Card(
-                  color: scheme.primaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(i[0], style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: scheme.onPrimaryContainer)),
-                      Text(i[1], style: TextStyle(color: scheme.onPrimaryContainer)),
-                    ]),
-                  ),
-                ),
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _hero() {
+  Widget adminBanner(Site s) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 64, horizontal: 20),
+      color: cs.tertiaryContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Icon(Icons.admin_panel_settings, color: cs.onTertiaryContainer),
+        Text(
+          'Admin mode: use the pencil and bin on any card, the Add buttons on each section, and Edit profile at the top.',
+          style: TextStyle(color: cs.onTertiaryContainer),
+        ),
+        FilledButton.tonalIcon(onPressed: () => editProfile(context, s), icon: const Icon(Icons.person), label: const Text('Edit profile')),
+        TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Sign out')),
+      ]),
+    );
+  }
+
+  Widget section(Site s, String id, IconData icon, Widget child, {bool tint = false, VoidCallback? onAdd, String addLabel = 'Add', String? headingId}) {
+    final hid = headingId ?? id;
+    final sub = s.t('sec_' + hid + '_s');
+    return Container(
+      key: headingId == null ? keys[id] : null,
+      width: double.infinity,
+      color: tint ? cs.primary.withValues(alpha: 0.035) : null,
+      padding: EdgeInsets.symmetric(vertical: headingId == null ? 64 : 0, horizontal: headingId == null ? 20 : 0),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
-          child: Wrap(
-            spacing: 40,
-            runSpacing: 24,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              CircleAvatar(
-                radius: 70,
-                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                child: Text('SA', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onPrimaryContainer)),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Hello, I am', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700, fontSize: 18)),
-                    const SizedBox(height: 4),
-                    Text('Sundram Awasthi', style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 12),
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Reveal(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+                    boxShadow: [BoxShadow(color: cs.primary.withValues(alpha: 0.3), blurRadius: 18, offset: const Offset(0, 8))],
+                  ),
+                  child: Icon(icon, color: Colors.white),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(
-                      'M.Tech CSE student at GLA University working on AI/ML and data analytics. I build with Python, SQL and Flutter, write a weekly learning newsletter, teach on YouTube and share my notes openly.',
-                      style: TextStyle(fontSize: 18, color: muted),
+                      s.t('sec_' + hid + '_t'),
+                      style: (headingId == null ? Theme.of(context).textTheme.headlineMedium : Theme.of(context).textTheme.titleLarge)?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                    const SizedBox(height: 20),
-                    Wrap(spacing: 10, runSpacing: 10, children: [
-                      FilledButton(onPressed: () => go('documents'), child: const Text('Browse my notes')),
-                      OutlinedButton(onPressed: () => openUrl('https://github.com/sundaramawasthi'), child: const Text('GitHub')),
-                      OutlinedButton(onPressed: () => openUrl('https://www.linkedin.com/in/sundram-awasthi-97603b20b/'), child: const Text('LinkedIn')),
-                      OutlinedButton(onPressed: () => openUrl('https://www.youtube.com/@TechGSwithSundram'), child: const Text('YouTube')),
-                    ]),
-                  ],
+                    if (sub.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15))),
+                  ]),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------- Documents
-
-class DocsSection extends StatefulWidget {
-  const DocsSection({super.key});
-  @override
-  State<DocsSection> createState() => _DocsSectionState();
-}
-
-class _DocsSectionState extends State<DocsSection> {
-  String group = 'mtech';
-  String query = '';
-  Stream<User?>? authS;
-  Stream<QuerySnapshot<Map<String, dynamic>>>? subjectsS;
-  Stream<QuerySnapshot<Map<String, dynamic>>>? notesS;
-
-  @override
-  void initState() {
-    super.initState();
-    if (fbReady) {
-      authS = FirebaseAuth.instance.authStateChanges();
-      subjectsS = FirebaseFirestore.instance.collection('subjects').snapshots();
-      notesS = FirebaseFirestore.instance.collection('notes').snapshots();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!fbReady) return _body(const [], const [], false);
-    return StreamBuilder<User?>(
-      stream: authS,
-      builder: (c, a) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: subjectsS,
-        builder: (c, s) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: notesS,
-          builder: (c, n) => _body(s.data?.docs ?? const [], n.data?.docs ?? const [], isAdmin(a.data)),
-        ),
-      ),
-    );
-  }
-
-  int _ts(Doc d) {
-    final t = d.data()['createdAt'];
-    return t is Timestamp ? t.millisecondsSinceEpoch : 1 << 50;
-  }
-
-  Widget _body(List<Doc> sd, List<Doc> nd, bool admin) {
-    final m = <String, Subj>{for (final s in defaultSubjects) s.id: s};
-    for (final d in sd) {
-      final x = d.data();
-      if (x['hidden'] == true) {
-        m.remove(d.id);
-        continue;
-      }
-      final b = m[d.id];
-      m[d.id] = Subj(
-        d.id,
-        (x['group'] ?? b?.group ?? 'mtech') as String,
-        (x['title'] ?? b?.title ?? d.id) as String,
-        (x['desc'] ?? b?.desc ?? '') as String,
-      );
-    }
-    final byS = <String, List<Doc>>{};
-    for (final d in nd) {
-      final sid = (d.data()['subjectId'] ?? '') as String;
-      (byS[sid] ??= []).add(d);
-    }
-    for (final l in byS.values) {
-      l.sort((a, b) => _ts(b).compareTo(_ts(a)));
-    }
-    final q = query.trim().toLowerCase();
-    final list = m.values.where((s) => s.group == group && (q.isEmpty || (s.title + ' ' + s.desc).toLowerCase().contains(q))).toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final e in groups.entries)
-            ChoiceChip(label: Text(e.value), selected: group == e.key, onSelected: (_) => setState(() => group = e.key)),
-        ]),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: 360,
-          child: TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search subjects', border: OutlineInputBorder(), isDense: true),
-            onChanged: (v) => setState(() => query = v),
-          ),
-        ),
-        if (admin)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: FilledButton.tonalIcon(
-              onPressed: () => addSubject(context, group),
-              icon: const Icon(Icons.add),
-              label: const Text('Add subject'),
-            ),
-          ),
-        const SizedBox(height: 12),
-        if (list.isEmpty) const Text('No subjects match.'),
-        for (final s in list) SubjectTile(subject: s, notes: byS[s.id] ?? const [], admin: admin),
-      ],
-    );
-  }
-}
-
-class SubjectTile extends StatelessWidget {
-  final Subj subject;
-  final List<Doc> notes;
-  final bool admin;
-  const SubjectTile({super.key, required this.subject, required this.notes, required this.admin});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: ExpansionTile(
-        title: Text(subject.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(subject.desc),
-        trailing: Text(notes.isEmpty ? 'no notes yet' : notes.length.toString() + (notes.length == 1 ? ' note' : ' notes')),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (notes.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Notes for this subject are coming soon.')),
-          for (final d in notes)
-            ListTile(
-              dense: true,
-              leading: Icon(d.data()['type'] == 'pdf' ? Icons.picture_as_pdf : Icons.link),
-              title: Text((d.data()['title'] ?? 'Untitled') as String),
-              subtitle: Text(d.data()['type'] == 'pdf' ? 'PDF' : 'Link'),
-              onTap: () => openUrl((d.data()['url'] ?? '') as String),
-              trailing: admin ? IconButton(tooltip: 'Delete note', icon: const Icon(Icons.delete_outline), onPressed: () => deleteNote(context, d)) : null,
-            ),
-          if (admin)
-            Wrap(spacing: 8, children: [
-              TextButton.icon(onPressed: () => addNote(context, subject.id), icon: const Icon(Icons.note_add_outlined), label: const Text('Add note')),
-              TextButton.icon(onPressed: () => editSubject(context, subject), icon: const Icon(Icons.edit_outlined), label: const Text('Edit title')),
-              TextButton.icon(onPressed: () => hideSubject(context, subject), icon: const Icon(Icons.visibility_off_outlined), label: const Text('Hide subject')),
-            ]),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------- Admin actions
-
-Future<bool> confirm(BuildContext context, String text) async {
-  final r = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      content: Text(text),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
-      ],
-    ),
-  );
-  return r == true;
-}
-
-Future<void> editSubject(BuildContext context, Subj s) async {
-  final t = TextEditingController(text: s.title);
-  final d = TextEditingController(text: s.desc);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Edit subject'),
-      content: SizedBox(
-        width: 420,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: t, decoration: const InputDecoration(labelText: 'Title')),
-          TextField(controller: d, decoration: const InputDecoration(labelText: 'Description')),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-      ],
-    ),
-  );
-  if (ok == true && t.text.trim().isNotEmpty) {
-    await FirebaseFirestore.instance
-        .collection('subjects')
-        .doc(s.id)
-        .set({'title': t.text.trim(), 'desc': d.text.trim(), 'group': s.group, 'hidden': false}, SetOptions(merge: true));
-  }
-}
-
-Future<void> addSubject(BuildContext context, String group) async {
-  final t = TextEditingController();
-  final d = TextEditingController();
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text('Add subject to ' + (groups[group] ?? group)),
-      content: SizedBox(
-        width: 420,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: t, decoration: const InputDecoration(labelText: 'Title')),
-          TextField(controller: d, decoration: const InputDecoration(labelText: 'Description')),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
-      ],
-    ),
-  );
-  if (ok == true && t.text.trim().isNotEmpty) {
-    final id = 'custom-' + DateTime.now().millisecondsSinceEpoch.toString();
-    await FirebaseFirestore.instance
-        .collection('subjects')
-        .doc(id)
-        .set({'title': t.text.trim(), 'desc': d.text.trim(), 'group': group, 'hidden': false});
-  }
-}
-
-Future<void> hideSubject(BuildContext context, Subj s) async {
-  if (await confirm(context, 'Hide "' + s.title + '" from the site? Its notes are kept.')) {
-    await FirebaseFirestore.instance.collection('subjects').doc(s.id).set({'hidden': true}, SetOptions(merge: true));
-  }
-}
-
-Future<void> deleteNote(BuildContext context, Doc d) async {
-  if (!await confirm(context, 'Delete this note? This cannot be undone.')) return;
-  final p = d.data()['storagePath'];
-  if (p is String && p.isNotEmpty) {
-    try {
-      await FirebaseStorage.instance.ref(p).delete();
-    } catch (_) {}
-  }
-  await d.reference.delete();
-}
-
-Future<void> addNote(BuildContext context, String subjectId) async {
-  final title = TextEditingController();
-  final url = TextEditingController();
-  String mode = 'link';
-  PlatformFile? file;
-  bool busy = false;
-  String? err;
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => AlertDialog(
-        title: const Text('Add note'),
-        content: SizedBox(
-          width: 440,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(controller: title, decoration: const InputDecoration(labelText: 'Title')),
-            const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'link', label: Text('Link'), icon: Icon(Icons.link)),
-                ButtonSegment(value: 'pdf', label: Text('Upload PDF'), icon: Icon(Icons.upload_file)),
-              ],
-              selected: {mode},
-              onSelectionChanged: (v) => set(() => mode = v.first),
-            ),
-            const SizedBox(height: 12),
-            if (mode == 'link')
-              TextField(controller: url, decoration: const InputDecoration(labelText: 'Link (GitHub, Drive or any web address)'))
-            else
-              Row(children: [
-                OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf'], withData: true);
-                          if (r != null && r.files.isNotEmpty) set(() => file = r.files.first);
-                        },
-                  child: const Text('Choose PDF'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text(file?.name ?? 'No file chosen', overflow: TextOverflow.ellipsis)),
               ]),
-            if (busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
-            if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: const TextStyle(color: Colors.red))),
+            ),
+            if (s.admin)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (onAdd != null) FilledButton.tonalIcon(onPressed: onAdd, icon: const Icon(Icons.add), label: Text(addLabel)),
+                  OutlinedButton.icon(onPressed: () => editHeading(context, s, hid), icon: const Icon(Icons.title), label: const Text('Edit heading')),
+                ]),
+              ),
+            const SizedBox(height: 28),
+            child,
           ]),
         ),
-        actions: [
-          TextButton(onPressed: busy ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    final t = title.text.trim();
-                    if (t.isEmpty) {
-                      set(() => err = 'Enter a title.');
-                      return;
-                    }
-                    set(() {
-                      busy = true;
-                      err = null;
-                    });
-                    try {
-                      final data = <String, dynamic>{
-                        'subjectId': subjectId,
-                        'title': t,
-                        'createdAt': FieldValue.serverTimestamp(),
-                      };
-                      if (mode == 'link') {
-                        final u = url.text.trim();
-                        if (!u.startsWith('http')) throw 'Enter a full web address starting with http.';
-                        data['type'] = 'link';
-                        data['url'] = u;
-                      } else {
-                        final f = file;
-                        if (f == null || f.bytes == null) throw 'Choose a PDF first.';
-                        final path = 'notes/' + subjectId + '/' + DateTime.now().millisecondsSinceEpoch.toString() + '-' + f.name;
-                        final ref = FirebaseStorage.instance.ref(path);
-                        await ref.putData(f.bytes!, SettableMetadata(contentType: 'application/pdf'));
-                        data['type'] = 'pdf';
-                        data['url'] = await ref.getDownloadURL();
-                        data['storagePath'] = path;
-                      }
-                      await FirebaseFirestore.instance.collection('notes').add(data);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    } catch (e) {
-                      set(() {
-                        busy = false;
-                        err = e.toString();
-                      });
-                    }
-                  },
-            child: const Text('Save'),
-          ),
-        ],
       ),
-    ),
-  );
+    );
+  }
+
+  VoidCallback? _edit(Site s, Item i) => s.admin ? () => editItem(context, s, i.section, item: i) : null;
+  VoidCallback? _del(Site s, Item i) => s.admin ? () => deleteItem(context, i) : null;
+  VoidCallback? _open(String url) => url.isEmpty ? null : () => openUrl(url);
+
+  List<Widget> cards(Site s, List<Item> items, IconData icon, {bool play = false, double aspect = 16 / 9, String footer = ''}) => [
+        for (final i in items)
+          GridCard(
+            title: i.title,
+            subtitle: i.subtitle,
+            body: i.body,
+            tag: i.tag,
+            img: i.img.isNotEmpty ? i.img : (play ? ytThumb(i.url) : ''),
+            icon: icon,
+            seed: seedOf(i.id),
+            play: play,
+            aspect: aspect,
+            footer: i.url.isNotEmpty ? footer : '',
+            onTap: _open(i.url),
+            onEdit: _edit(s, i),
+            onDelete: _del(s, i),
+          ),
+      ];
+
+  Widget emptyNote(String text) => Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(text, style: TextStyle(color: cs.onSurfaceVariant)));
+
+  Widget filterChips(List<String> tags, String current, void Function(String) pick) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final t in ['All', ...tags])
+          ChoiceChip(label: Text(t), selected: current == t, onSelected: (_) => setState(() => pick(t))),
+      ]),
+    );
+  }
+
+  // ---------------------------------------------------------------- Hero and stats
+
+  Widget hero(Site s, String initials) {
+    return HeroBackdrop(
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 72, horizontal: 20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: LayoutBuilder(builder: (c, box) {
+              final wide = box.maxWidth > 820;
+              final text = heroText(s, wide);
+              final avatar = Reveal(delayMs: 200, child: AvatarRing(photo: s.t('photo'), initials: initials, size: wide ? 300 : 210));
+              return wide
+                  ? Row(children: [Expanded(child: text), const SizedBox(width: 48), avatar])
+                  : Column(children: [avatar, const SizedBox(height: 32), text]);
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget heroText(Site s, bool wide) {
+    final roles = s.csv('roles');
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Reveal(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(99)),
+          child: Text(s.t('greeting'), style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w700)),
+        ),
+      ),
+      const SizedBox(height: 14),
+      Reveal(
+        delayMs: 120,
+        child: ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (r) => LinearGradient(colors: [cs.primary, cs.tertiary, const Color(0xFFEC4899)]).createShader(r),
+          child: Text(s.t('name'), style: TextStyle(fontSize: wide ? 60 : 40, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -1)),
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (roles.isNotEmpty)
+        Reveal(
+          delayMs: 220,
+          child: SizedBox(
+            height: 34,
+            child: RotatingText(words: roles, style: TextStyle(fontSize: wide ? 24 : 19, fontWeight: FontWeight.w700, color: cs.onSurface)),
+          ),
+        ),
+      const SizedBox(height: 14),
+      Reveal(
+        delayMs: 320,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Text(s.t('bio'), style: TextStyle(fontSize: 17, height: 1.55, color: cs.onSurfaceVariant)),
+        ),
+      ),
+      const SizedBox(height: 24),
+      Reveal(
+        delayMs: 420,
+        child: Wrap(spacing: 10, runSpacing: 10, children: [
+          FilledButton.icon(onPressed: () => go('documents'), icon: const Icon(Icons.menu_book), label: const Text('Browse my notes')),
+          FilledButton.tonalIcon(onPressed: () => go('projects'), icon: const Icon(Icons.rocket_launch), label: const Text('View projects')),
+          OutlinedButton.icon(onPressed: () => openUrl(s.t('github')), icon: const Icon(Icons.code), label: const Text('GitHub')),
+          OutlinedButton.icon(onPressed: () => openUrl(s.t('linkedin')), icon: const Icon(Icons.work_outline), label: const Text('LinkedIn')),
+          OutlinedButton.icon(onPressed: () => openUrl(s.t('youtube')), icon: const Icon(Icons.play_circle_outline), label: const Text('YouTube')),
+          if (s.admin) FilledButton.icon(onPressed: () => editProfile(context, s), icon: const Icon(Icons.edit), label: const Text('Edit profile')),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget stats(Site s) {
+    final items = <List<Object>>[
+      [s.of('projects').length, 'Projects', Icons.rocket_launch],
+      [int.tryParse(s.t('newsletterCount')) ?? 0, 'Newsletter editions', Icons.auto_stories],
+      [s.of('videos').length, 'YouTube videos', Icons.smart_display],
+      [s.of('certs').length, 'Certificates', Icons.workspace_premium],
+      [s.subjects.length, 'Study subjects', Icons.menu_book],
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: grid(minWidth: 190, gap: 16, [
+            for (final i in items)
+              Hover(
+                builder: (h) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 240),
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      colors: h ? [cs.primary, cs.tertiary] : [cs.primaryContainer, cs.surfaceContainerHigh],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Row(children: [
+                    Icon(i[2] as IconData, size: 30, color: h ? Colors.white : cs.primary),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        CountUp(value: i[0] as int, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: h ? Colors.white : cs.onPrimaryContainer)),
+                        Text(i[1] as String, style: TextStyle(color: h ? Colors.white : cs.onSurfaceVariant)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- Sections
+
+  Widget about(Site s) {
+    final skills = s.csv('skills');
+    final now = s.lines('currently');
+    return section(
+      s,
+      'about',
+      Icons.person,
+      onAdd: () => editItem(context, s, 'education'),
+      addLabel: 'Add education',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        grid(cards(s, s.of('education'), Icons.school, aspect: 2.6)),
+        const SizedBox(height: 28),
+        grid(minWidth: 420, [
+          _panel('Skills', Icons.bolt, Wrap(spacing: 8, runSpacing: 8, children: [
+            for (var k = 0; k < skills.length; k++)
+              Reveal(
+                delayMs: k * 40,
+                child: Hover(
+                  scale: 1.08,
+                  builder: (h) => AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(99),
+                      color: h ? cs.primary : cs.secondaryContainer,
+                    ),
+                    child: Text(skills[k], style: TextStyle(fontWeight: FontWeight.w600, color: h ? Colors.white : cs.onSecondaryContainer)),
+                  ),
+                ),
+              ),
+          ])),
+          _panel('Currently', Icons.trending_up, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final l in now)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.arrow_right_alt, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(l, style: const TextStyle(height: 1.4))),
+                ]),
+              ),
+          ])),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _panel(String title, IconData icon, Widget child) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, color: cs.primary),
+          const SizedBox(width: 8),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        ]),
+        const SizedBox(height: 14),
+        child,
+      ]),
+    );
+  }
+
+  Widget experience(Site s) {
+    return section(
+      s,
+      'experience',
+      Icons.work,
+      tint: true,
+      onAdd: () => editItem(context, s, 'experience'),
+      addLabel: 'Add experience',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        grid(cards(s, s.of('experience'), Icons.work, aspect: 2.4)),
+        const SizedBox(height: 48),
+        section(
+          s,
+          'experience',
+          Icons.workspace_premium,
+          headingId: 'certs',
+          onAdd: () => editItem(context, s, 'certs'),
+          addLabel: 'Add certificate',
+          grid(minWidth: 260, cards(s, s.of('certs'), Icons.workspace_premium, aspect: 2.4, footer: 'View credential')),
+        ),
+      ]),
+    );
+  }
+
+  Widget projects(Site s) {
+    final all = s.of('projects');
+    final tags = <String>{for (final p in all) if (p.tag.isNotEmpty) p.tag}.toList();
+    final shown = projectFilter == 'All' ? all : all.where((p) => p.tag == projectFilter).toList();
+    return section(
+      s,
+      'projects',
+      Icons.rocket_launch,
+      onAdd: () => editItem(context, s, 'projects'),
+      addLabel: 'Add project',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        filterChips(tags, projectFilter, (t) => projectFilter = t),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: KeyedSubtree(
+            key: ValueKey<String>(projectFilter + shown.length.toString()),
+            child: shown.isEmpty ? emptyNote('No projects in this category yet.') : grid(cards(s, shown, Icons.code, footer: 'Open project')),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget research(Site s) {
+    return section(
+      s,
+      'research',
+      Icons.science,
+      tint: true,
+      onAdd: () => editItem(context, s, 'research'),
+      addLabel: 'Add research',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        grid(minWidth: 420, cards(s, s.of('research'), Icons.science, aspect: 2.6)),
+        const SizedBox(height: 48),
+        section(
+          s,
+          'research',
+          Icons.article,
+          headingId: 'papers',
+          onAdd: () => editItem(context, s, 'papers'),
+          addLabel: 'Add paper',
+          grid(minWidth: 320, cards(s, s.of('papers'), Icons.article, aspect: 3.2)),
+        ),
+      ]),
+    );
+  }
+
+  Widget newsletter(Site s) {
+    return section(
+      s,
+      'writing',
+      Icons.auto_stories,
+      onAdd: () => editItem(context, s, 'newsletter'),
+      addLabel: 'Add edition',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FilledButton.icon(onPressed: () => openUrl(s.t('newsletterUrl')), icon: const Icon(Icons.open_in_new), label: const Text('Subscribe on LinkedIn')),
+        const SizedBox(height: 24),
+        grid(cards(s, s.of('newsletter'), Icons.auto_stories, aspect: 2.2, footer: 'Read the article')),
+      ]),
+    );
+  }
+
+  Widget videos(Site s) {
+    final all = s.of('videos');
+    final tags = <String>{for (final v in all) if (v.tag.isNotEmpty) v.tag}.toList();
+    final shown = videoFilter == 'All' ? all : all.where((v) => v.tag == videoFilter).toList();
+    return section(
+      s,
+      'videos',
+      Icons.smart_display,
+      tint: true,
+      onAdd: () => editItem(context, s, 'videos'),
+      addLabel: 'Add video',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF0033), foregroundColor: Colors.white),
+          onPressed: () => openUrl(s.t('youtube')),
+          icon: const Icon(Icons.play_circle_fill),
+          label: const Text('Open the channel'),
+        ),
+        const SizedBox(height: 20),
+        filterChips(tags, videoFilter, (t) => videoFilter = t),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: KeyedSubtree(
+            key: ValueKey<String>(videoFilter + shown.length.toString()),
+            child: shown.isEmpty ? emptyNote('No videos in this topic yet.') : grid(minWidth: 280, cards(s, shown, Icons.smart_display, play: true)),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget documents(Site s) {
+    final q = query.trim().toLowerCase();
+    final list = s.subjects.where((x) => x.group == group && (q.isEmpty || (x.title + ' ' + x.desc).toLowerCase().contains(q))).toList();
+    return section(
+      s,
+      'documents',
+      Icons.menu_book,
+      onAdd: () => editSubject(context, s, group: group),
+      addLabel: 'Add subject',
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final e in groups.entries)
+            ChoiceChip(
+              avatar: Icon(groupIcons[e.key], size: 18),
+              label: Text(e.value + ' (' + s.subjects.where((x) => x.group == e.key).length.toString() + ')'),
+              selected: group == e.key,
+              onSelected: (_) => setState(() => group = e.key),
+            ),
+          SizedBox(
+            width: 300,
+            child: TextField(
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search subjects', border: OutlineInputBorder(), isDense: true),
+              onChanged: (v) => setState(() => query = v),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 24),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: KeyedSubtree(
+            key: ValueKey<String>(group + q + list.length.toString()),
+            child: list.isEmpty
+                ? emptyNote('No subjects match.')
+                : grid(minWidth: 260, [
+                    for (final x in list)
+                      GridCard(
+                        title: x.title,
+                        body: x.desc,
+                        tag: groups[x.group] ?? '',
+                        img: x.img,
+                        icon: groupIcons[x.group] ?? Icons.menu_book,
+                        seed: seedOf(x.id),
+                        aspect: 2.4,
+                        footer: (s.notes[x.id]?.length ?? 0) == 0 ? 'Notes coming soon' : (s.notes[x.id]!.length.toString() + ' notes · open'),
+                        onTap: () => openSubject(context, x, s.admin, s.notes[x.id] ?? const <Note>[]),
+                        onEdit: s.admin ? () => editSubject(context, s, s: x) : null,
+                        onDelete: s.admin ? () => hideSubject(context, x) : null,
+                      ),
+                  ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget contact(Site s) {
+    return section(
+      s,
+      'contact',
+      Icons.mail,
+      tint: true,
+      grid(minWidth: 420, [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+          child: ContactForm(email: s.t('email')),
+        ),
+        Column(children: [
+          for (final c in [
+            [Icons.alternate_email, 'Email', s.t('email'), 'mailto:' + s.t('email')],
+            [Icons.work_outline, 'LinkedIn', 'Connect with me', s.t('linkedin')],
+            [Icons.code, 'GitHub', 'See my code', s.t('github')],
+            [Icons.smart_display, 'YouTube', 'TechGS with Sundram', s.t('youtube')],
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Hover(
+                onTap: () => openUrl(c[3] as String),
+                builder: (h) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    color: h ? cs.primaryContainer : cs.surfaceContainerLow,
+                  ),
+                  child: Row(children: [
+                    CircleAvatar(backgroundColor: cs.primary, foregroundColor: Colors.white, child: Icon(c[0] as IconData)),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(c[1] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(c[2] as String, style: TextStyle(color: cs.onSurfaceVariant)),
+                      ]),
+                    ),
+                    AnimatedSlide(
+                      offset: h ? const Offset(0.2, 0) : Offset.zero,
+                      duration: const Duration(milliseconds: 220),
+                      child: const Icon(Icons.arrow_forward),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget footer(Site s) {
+    final u = fbReady ? FirebaseAuth.instance.currentUser : null;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant))),
+      child: Column(children: [
+        Text(s.t('footer'), textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        if (fbReady && u == null) TextButton(onPressed: () => loginDialog(context), child: const Text('Admin login')),
+        if (fbReady && u != null)
+          TextButton(
+            onPressed: () => FirebaseAuth.instance.signOut(),
+            child: Text('Sign out (' + (u.email ?? '') + (s.admin ? ')' : ', not an admin)')),
+          ),
+      ]),
+    );
+  }
 }
 
-// ---------------------------------------------------------------- Contact and admin footer
+// ---------------------------------------------------------------- Contact form
 
 class ContactForm extends StatefulWidget {
-  const ContactForm({super.key});
+  final String email;
+  const ContactForm({super.key, required this.email});
   @override
   State<ContactForm> createState() => _ContactFormState();
 }
@@ -737,7 +795,7 @@ class _ContactFormState extends State<ContactForm> {
       return;
     }
     if (!fbReady) {
-      await openUrl('mailto:' + adminEmail + '?subject=' + Uri.encodeComponent('Portfolio message from ' + name.text.trim()) + '&body=' + Uri.encodeComponent(msg.text.trim()));
+      await openUrl('mailto:' + widget.email + '?subject=' + Uri.encodeComponent('Portfolio message from ' + name.text.trim()) + '&body=' + Uri.encodeComponent(msg.text.trim()));
       return;
     }
     setState(() {
@@ -756,86 +814,25 @@ class _ContactFormState extends State<ContactForm> {
       msg.clear();
       setState(() => status = 'Thank you, your message was sent.');
     } catch (_) {
-      setState(() => status = 'Could not send. Please email ' + adminEmail + ' instead.');
+      setState(() => status = 'Could not send. Please email ' + widget.email + ' instead.');
     } finally {
-      setState(() => busy = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(controller: name, maxLength: 100, decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder())),
-        const SizedBox(height: 8),
-        TextField(controller: email, maxLength: 150, decoration: const InputDecoration(labelText: 'Your email', border: OutlineInputBorder())),
-        const SizedBox(height: 8),
-        TextField(controller: msg, maxLength: 2000, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Message', border: OutlineInputBorder())),
-        const SizedBox(height: 8),
-        Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          FilledButton(onPressed: busy ? null : send, child: const Text('Send message')),
-          TextButton(onPressed: () => openUrl('mailto:' + adminEmail), child: Text(adminEmail)),
-          TextButton(onPressed: () => openUrl('https://www.linkedin.com/in/sundram-awasthi-97603b20b/'), child: const Text('LinkedIn')),
-        ]),
-        if (status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(status)),
-      ]),
-    );
-  }
-}
-
-Future<void> loginDialog(BuildContext context) async {
-  String? err;
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => AlertDialog(
-        title: const Text('Admin sign in'),
-        content: SizedBox(
-          width: 380,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Sign in with the admin Google account to manage subjects and notes.'),
-            if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: Colors.red))),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
-                if (ctx.mounted) Navigator.pop(ctx);
-              } on FirebaseAuthException catch (e) {
-                set(() => err = e.message ?? e.code);
-              }
-            },
-            child: const Text('Sign in with Google'),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class AdminFooter extends StatelessWidget {
-  const AdminFooter({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(children: [
-        const Text('© 2026 Sundram Awasthi. Notes are shared for learning; please credit the source.'),
-        if (fbReady)
-          StreamBuilder<User?>(
-            stream: FirebaseAuth.instance.authStateChanges(),
-            builder: (c, s) {
-              final u = s.data;
-              if (u == null) return TextButton(onPressed: () => loginDialog(context), child: const Text('Admin login'));
-              return TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: Text('Sign out (' + (u.email ?? '') + ')'));
-            },
-          ),
-      ]),
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Send me a message', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      const SizedBox(height: 14),
+      TextField(controller: name, maxLength: 100, decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder())),
+      const SizedBox(height: 6),
+      TextField(controller: email, maxLength: 150, decoration: const InputDecoration(labelText: 'Your email', border: OutlineInputBorder())),
+      const SizedBox(height: 6),
+      TextField(controller: msg, maxLength: 2000, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Message', border: OutlineInputBorder())),
+      const SizedBox(height: 8),
+      FilledButton.icon(onPressed: busy ? null : send, icon: const Icon(Icons.send), label: const Text('Send message')),
+      if (status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(status)),
+    ]);
   }
 }
