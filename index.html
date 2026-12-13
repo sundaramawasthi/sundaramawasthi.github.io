@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sundram Awasthi | M.Tech CSE, AI/ML and Data Analytics</title>
+<meta name="description" content="Portfolio of Sundram Awasthi: M.Tech CSE at GLA University, projects, subject-wise notes, newsletter and videos.">
+<link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="#top">Sundram Awasthi</a>
+  <nav>
+    <a href="#about">About</a><a href="#experience">Experience</a><a href="#projects">Projects</a><a href="#notes">Notes</a><a href="#research">Research</a><a href="#writing">Writing</a><a href="#videos">Videos</a><a href="#contact">Contact</a>
+  </nav>
+  <button id="theme" aria-label="Toggle dark and light theme">Theme</button>
+</div></header>
+
+<main id="top">
+<div class="wrap hero">
+  <div>
+    <h1>Sundram Awasthi</h1>
+    <p class="lead">M.Tech CSE student at GLA University working on AI/ML and data analytics. I build with Python, SQL and Flutter, write a weekly learning newsletter, teach on YouTube and share my notes openly.</p>
+    <div class="btns">
+      <a class="btn primary" href="#notes">Browse my notes</a>
+      <a class="btn" href="https://github.com/sundaramawasthi">GitHub</a>
+      <a class="btn" href="https://www.linkedin.com/in/sundram-awasthi-97603b20b/">LinkedIn</a>
+      <a class="btn" href="https://www.youtube.com/@TechGSwithSundram">YouTube</a>
+    </div>
+  </div>
+  <div class="avatar" aria-hidden="true">SA<img src="assets/photo.jpg" alt="" onerror="this.remove()"></div>
+</div>
+
+<section id="about"><div class="wrap">
+  <h2>About</h2>
+  <p class="sub">Education, skills and what I am doing now.</p>
+  <div class="timeline">
+    <div class="item"><h3>M.Tech, Computer Science and Engineering</h3><div class="meta">GLA University, Mathura · Jul 2026 – Aug 2028</div></div>
+    <div class="item"><h3>Diploma in Elementary Education (D.El.Ed)</h3><div class="meta">Ramarpit Mahavidhalaya · Sep 2023 – present</div></div>
+    <div class="item"><h3>B.Tech, Computational Science</h3><div class="meta">Sagar Institute of Technology and Management, Barabanki · Completed Aug 2022 · CGPA 7.8/10</div></div>
+  </div>
+  <h3 style="margin-top:28px">Skills</h3>
+  <div>
+    <span class="chip">Python</span><span class="chip">SQL</span><span class="chip">Pandas</span><span class="chip">NumPy</span><span class="chip">Matplotlib</span><span class="chip">Power BI</span><span class="chip">Tableau</span><span class="chip">Data cleaning</span><span class="chip">Statistics</span><span class="chip">Machine learning</span><span class="chip">Flutter</span><span class="chip">Dart</span><span class="chip">Firebase</span><span class="chip">Git</span><span class="chip">HTML and CSS</span>
+  </div>
+  <h3 style="margin-top:28px">Currently</h3>
+  <ul class="plain">
+    <li>Studying M.Tech subjects and preparing for GATE CS; notes are published below.</li>
+    <li>Idea-to-Visual AI: research in progress.</li>
+    <li>Reading literature on AI and machine learning for inflation forecasting.</li>
+    <li>Publishing the weekly newsletter and lessons on YouTube.</li>
+  </ul>
+</div></section>
+
+<section id="experience"><div class="wrap">
+  <h2>Experience</h2>
+  <p class="sub">Internships and freelance work.</p>
+  <div class="timeline">
+    <div class="item"><h3>Data Science with Python intern</h3><div class="meta">Maincrafts Technology · Sep – Dec 2025 · Remote</div></div>
+    <div class="item"><h3>AI Writing Evaluator and Trainer</h3><div class="meta">Outlier · Aug 2024 – Apr 2025 · Freelance, remote. Reviewed and rated AI responses for accuracy and clarity.</div></div>
+    <div class="item"><h3>Flutter App Developer intern</h3><div class="meta">GreetsApp · Dec 2021 – Mar 2022 · Built reusable UI components and fixed issues.</div></div>
+  </div>
+  <h3 style="margin-top:28px">Certifications</h3>
+  <div class="grid" id="certs"></div>
+</div></section>
+
+<section id="projects"><div class="wrap">
+  <h2>Projects</h2>
+  <p class="sub">Selected repositories. Everything is open on <a href="https://github.com/sundaramawasthi?tab=repositories">GitHub</a>.</p>
+  <div class="grid" id="project-grid"></div>
+</div></section>
+
+<section id="notes"><div class="wrap">
+  <h2>Notes by subject</h2>
+  <p class="sub">My own study notes for the M.Tech programme and GATE CS. Each subject has its own folder; new files appear here automatically.</p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-group="mtech" aria-selected="true">M.Tech subjects</button>
+    <button class="tab" role="tab" data-group="gate" aria-selected="false">GATE CS</button>
+  </div>
+  <input class="search" id="note-search" type="search" placeholder="Search subjects" aria-label="Search subjects">
+  <div id="subjects"></div>
+  <p class="small">Adding notes (site owner): open a subject's "Add notes" link, drag your PDFs in, and commit. The list updates within a minute or two.</p>
+</div></section>
+
+<section id="research"><div class="wrap">
+  <h2>Research</h2>
+  <p class="sub">What I am exploring.</p>
+  <div class="grid">
+    <div class="card"><h3>Idea-to-Visual AI</h3><p>Research in progress.</p></div>
+    <div class="card"><h3>AI and machine learning for inflation forecasting</h3><p>A literature review of recent work on forecasting inflation with machine learning, deep learning and generative AI.</p></div>
+  </div>
+  <h3 style="margin-top:28px">Literature review: papers read</h3>
+  <ul class="plain" id="papers"></ul>
+</div></section>
+
+<section id="writing"><div class="wrap">
+  <h2>Writing</h2>
+  <p class="sub">A weekly newsletter on the AI/ML prerequisites: Python, math, NumPy, Pandas and visualisation.</p>
+  <div class="grid">
+    <a class="card" href="https://www.linkedin.com/newsletters/ai-ml-prerequisites-journeyai-7411057843367411712/"><h3>AI/ML Prerequisites Journey</h3><p>Newsletter on LinkedIn, 13 editions.</p></a>
+    <a class="card" href="https://www.linkedin.com/pulse/does-yesterdays-rain-predict-tomorrows-what-4-years-seattle-awasthi--lzksc/"><h3>Does yesterday's rain predict tomorrow's?</h3><p>Four years of Seattle weather, analysed in Python.</p></a>
+    <a class="card" href="https://www.linkedin.com/pulse/ai-ml-prerequisites-matplotlib-data-visualization-charts-awasthi--0jhwc/"><h3>Matplotlib: data visualization</h3><p>Charts, histograms, scatter plots and subplots.</p></a>
+    <a class="card" href="https://www.linkedin.com/pulse/ai-ml-prerequisites-pandas-dataframes-data-cleaning-groupby-awasthi--z6fkc/"><h3>Pandas: DataFrames and cleaning</h3><p>Filtering, GroupBy, merging and preparation.</p></a>
+  </div>
+</div></section>
+
+<section id="videos"><div class="wrap">
+  <h2>Videos</h2>
+  <p class="sub"><a href="https://www.youtube.com/@TechGSwithSundram">TechGS with Sundram</a>: Python, data science, quantitative aptitude and civil services topics.</p>
+  <div class="yt" id="yt"></div>
+</div></section>
+
+<section id="contact"><div class="wrap">
+  <h2>Contact</h2>
+  <p class="sub">Open to internships and collaboration in AI/ML and data analytics.</p>
+  <div class="btns">
+    <a class="btn primary" href="mailto:sundramjob@gmail.com">sundramjob@gmail.com</a>
+    <a class="btn" href="https://www.linkedin.com/in/sundram-awasthi-97603b20b/">LinkedIn</a>
+    <a class="btn" href="https://github.com/sundaramawasthi">GitHub</a>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap">© 2026 Sundram Awasthi. Notes are shared for learning; please credit the source.</div></footer>
+<script src="app.js"></script>
+</body>
+</html>
