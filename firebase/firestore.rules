@@ -1,19 +1,20 @@
 rules_version = '2';
+
+// Published in the Firebase console for project portfolio-a82e1.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
-      return request.auth != null && request.auth.token.email == 'sundramjob@gmail.com';
+      return request.auth != null
+        && request.auth.token.email == 'sundramjob@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
-    match /subjects/{id} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
-    match /notes/{id} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
+    match /subjects/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /notes/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /items/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /site/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /files/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /fileChunks/{id} { allow read: if true; allow write: if isAdmin(); }
 
     match /messages/{id} {
       allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'message', 'createdAt'])
