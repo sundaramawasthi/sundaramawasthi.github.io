@@ -8,6 +8,7 @@ import 'admin.dart';
 import 'data.dart';
 import 'docs.dart';
 import 'firebase_config.dart';
+import 'inbox.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -251,6 +252,7 @@ class _HomePageState extends State<HomePage> {
           style: TextStyle(color: cs.onTertiaryContainer),
         ),
         FilledButton.tonalIcon(onPressed: () => editProfile(context, s), icon: const Icon(Icons.person), label: const Text('Edit profile')),
+        FilledButton.tonalIcon(onPressed: () => openInbox(context), icon: const Icon(Icons.inbox), label: const Text('Messages')),
         TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Sign out')),
       ]),
     );
