@@ -6,6 +6,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 
 import 'admin.dart';
 import 'data.dart';
+import 'docs.dart';
 import 'firebase_config.dart';
 import 'store.dart';
 import 'ui.dart';
@@ -106,7 +107,7 @@ class _HomePageState extends State<HomePage> {
       itemsS = db.collection('items').snapshots();
       siteS = db.collection('site').snapshots();
       subjS = db.collection('subjects').snapshots();
-      notesS = db.collection('notes').snapshots();
+      notesS = db.collection('files').snapshots();
     }
   }
 
@@ -324,9 +325,11 @@ class _HomePageState extends State<HomePage> {
             play: play,
             aspect: aspect,
             footer: i.url.isNotEmpty ? footer : '',
-            onTap: _open(i.url),
+            onTap: _open(i.url) ?? (s.fileCount('item:' + i.id) > 0 ? () => openDocuments(context, owner: 'item:' + i.id, title: i.title, admin: s.admin) : null),
             onEdit: _edit(s, i),
             onDelete: _del(s, i),
+            files: s.fileCount('item:' + i.id),
+            onFiles: (s.admin || s.fileCount('item:' + i.id) > 0) ? () => openDocuments(context, owner: 'item:' + i.id, title: i.title, admin: s.admin) : null,
           ),
       ];
 
@@ -750,8 +753,8 @@ class _HomePageState extends State<HomePage> {
                         icon: groupIcons[x.group] ?? Icons.menu_book,
                         seed: seedOf(x.id),
                         aspect: 2.4,
-                        footer: (s.notes[x.id]?.length ?? 0) == 0 ? 'Notes coming soon' : (s.notes[x.id]!.length.toString() + ' notes · open'),
-                        onTap: () => openSubject(context, x, s.admin, s.notes[x.id] ?? const <Note>[]),
+                        footer: s.fileCount('subj:' + x.id) == 0 ? (s.admin ? 'Open to add notes' : 'Notes coming soon') : (s.fileCount('subj:' + x.id).toString() + ' files · open'),
+                        onTap: () => openDocuments(context, owner: 'subj:' + x.id, title: x.title, admin: s.admin),
                         onEdit: s.admin ? () => editSubject(context, s, s: x) : null,
                         onDelete: s.admin ? () => hideSubject(context, x) : null,
                       ),
