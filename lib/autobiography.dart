@@ -652,7 +652,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
-            end: flat ? const Alignment(-1, -0.4) : const Alignment(-0.4, -1),
+            end: flat ? const Alignment(-1, -0.5) : const Alignment(-0.4, -1),
             tileMode: TileMode.repeated,
             colors: const [Color(0xFFF7EFDC), Color(0xFFCDBF9F), Color(0xFFF7EFDC)],
           ),
@@ -680,7 +680,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
           ),
         ),
         Positioned(right: 4, top: 12, bottom: 5, width: 14, child: _pageEdges()),
-        Positioned(left: 14, right: 4, bottom: 5, height: 14, child: _pageEdges()),
+        Positioned(left: 14, right: 4, bottom: 5, height: 14, child: _pageEdges(flat: true)),
         Positioned(
           left: 0,
           top: 0,
