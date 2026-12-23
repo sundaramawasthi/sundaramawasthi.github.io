@@ -8,18 +8,17 @@ const { chromium } = require('playwright');
   const db = async () => { const r = await fetch('http://localhost:8080/v1/projects/demo-test/databases/(default)/documents/autobiography', { headers: { Authorization: 'Bearer owner' } }); return JSON.stringify(((await r.json()).documents||[]).map(d => d.fields)); };
   const box = n => p.getByRole('textbox', { name: n }).first();
   const type = async (n, t) => { await box(n).click(); await p.waitForTimeout(400); await p.keyboard.type(t, { delay: 30 }); };
+  // Pretend microphone: grows a sentence, finishes the first one, leaves the second one unfinished.
+  const fake = () => { let n = 0; class F { start(){ n++; const ev=(t,f)=>{ const R={isFinal:f,length:1,item:()=>({transcript:t})}; this.onresult&&this.onresult({resultIndex:0,results:{length:1,item:()=>R}}); };
+      if(n===1){ setTimeout(()=>ev('today I',false),400); setTimeout(()=>ev('today I studied',false),900); setTimeout(()=>{ev('today I studied trees',true); this.onend&&this.onend();},4000);}
+      if(n===2){ setTimeout(()=>ev('and tomorrow',false),500);} } abort(){ window.aborted=(window.aborted||0)+1; } } window.SpeechRecognition=F; window.webkitSpeechRecognition=F; };
   await open();
-  await step('1-add', async () => { await type(/Your question/, 'Will this stay?'); await btn('Add challenge').click(); });
-  await step('2-autosave', async () => { await btn(/Will this stay/).first().click(); await p.waitForTimeout(900); await type(/My story/, 'My story text'); await p.waitForTimeout(2500); console.log('DB1', await db()); });
-  await step('3-draft', async () => { await type(/Today/, 'half written note'); await p.waitForTimeout(2500); console.log('DB2', await db()); });
+  await step('1-add', async () => { await type(/Your question/, 'Ghost test'); await btn('Add challenge').click(); await p.waitForTimeout(800); await btn(/Ghost test/).first().click(); });
+  await step('2-ghost', async () => { await p.evaluate(fake); await btn('Speak').first().click(); await p.waitForTimeout(1300); console.log('DURING', await db()); });
+  await step('3-settled', async () => { await p.waitForTimeout(4200); });
+  await step('4-stop-midway', async () => { await btn('Stop').first().click(); await p.waitForTimeout(2500); console.log('STOPPED', await db()); });
+  await step('5-leave-midway', async () => { await p.evaluate(fake); await btn('Speak').last().click(); await p.waitForTimeout(1300); await p.getByText('Read my book').first().click(); await p.waitForTimeout(2500); console.log('LEFT', await p.evaluate(()=>window.aborted), await db()); });
   await open();
-  await step('4-after-reload', async () => { await btn(/Will this stay/).first().click(); await p.waitForTimeout(1000); });
-  await step('5-note', async () => { await btn("Add today's note").click(); await p.waitForTimeout(2500); console.log('DB3', await db()); });
-  await step('6-empty', async () => { await btn('Erase').first().click(); await p.waitForTimeout(600); await btn('Yes').click(); await p.waitForTimeout(2500); console.log('DB4', await db()); });
-  await open();
-  await step('7-book', async () => { await p.getByText('Read my book').first().click(); });
-  await step('8-chapter', async () => { await btn('Next page').click(); await p.waitForTimeout(700); await btn('Next page').click(); });
-  await step('9-edit-note', async () => { await btn('Edit').last().click(); await p.waitForTimeout(700); await type(/Your writing/, 'EDITED '); await btn('Save').click(); await p.waitForTimeout(1500); console.log('DB5', await db()); });
-  await open('?who=other'); await step('10-other', async () => {});
+  await step('6-reload', async () => { await btn(/Ghost test/).first().click(); });
   await b.close();
 })();
