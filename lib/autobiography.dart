@@ -1,5 +1,6 @@
 // Private autobiography: challenges as questions, daily notes, and a book view.
 // Everything lives in the Firestore collection "autobiography" (admin only, see firebase/firestore.rules).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 
@@ -144,8 +145,69 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   MarkedController _c(String key, [String start = '']) => _text.putIfAbsent(key, () => MarkedController(text: start));
 
+  // Automatic saving: a moment after typing stops, the text goes to the database.
+  final _timers = <String, Timer>{};
+  final _jobs = <String, Future<void> Function()>{};
+  final _status = ValueNotifier<String>('Your writing is saved automatically.');
+  int _saving = 0;
+
+  /// A text box that saves itself. An emptied box is not saved by itself, so nothing is wiped by accident.
+  MarkedController _auto(String key, String start, Future<void> Function(String) save, {bool allowEmpty = false}) =>
+      _text.putIfAbsent(key, () {
+        final c = MarkedController(text: start);
+        var last = start;
+        c.addListener(() {
+          if (c.text == last) return;
+          last = c.text;
+          _cancel(key);
+          if (c.text.trim().isEmpty && !allowEmpty) {
+            _status.value = 'This box is empty. Press its save button if you want to keep it empty.';
+            return;
+          }
+          final text = c.text;
+          _status.value = 'Saving…';
+          _jobs[key] = () => save(text);
+          _timers[key] = Timer(const Duration(milliseconds: 1200), () => _flush(key));
+        });
+        return c;
+      });
+
+  void _cancel(String key) {
+    _timers.remove(key)?.cancel();
+    _jobs.remove(key);
+  }
+
+  Future<void> _flush(String key) async {
+    final job = _jobs[key];
+    _cancel(key);
+    if (job == null) return;
+    _saving++;
+    var ok = true;
+    try {
+      await job();
+    } catch (_) {
+      ok = false;
+    }
+    _saving--;
+    if (!mounted) return;
+    if (!ok) {
+      _status.value = 'Could not save. Check your internet and press the save button.';
+    } else if (_saving == 0 && _jobs.isEmpty) {
+      _status.value = 'All your writing is saved.';
+    }
+  }
+
+  MarkedController _story(_Entry e) => _auto('a${e.id}', e.answer, (t) => _col.doc(e.id).update({'answer': t}));
+  MarkedController _draft(_Entry e) => _auto('n${e.id}', str(e.m, 'draft', ''), (t) => _col.doc(e.id).update({'draft': t}), allowEmpty: true);
+  MarkedController _metaText(String key, Map<String, dynamic> meta) =>
+      _auto(key, str(meta, key, ''), (t) => _col.doc('meta').set({key: t}, SetOptions(merge: true)));
+
   @override
   void dispose() {
+    for (final k in _jobs.keys.toList()) {
+      _flush(k); // leaving the page: save what is still waiting
+    }
+    _status.dispose();
     for (final c in _text.values) {
       c.dispose();
     }
@@ -200,6 +262,11 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             }),
           ),
         ),
+        if (!_reading)
+          ValueListenableBuilder<String>(
+            valueListenable: _status,
+            builder: (context, v, _) => Text(v, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
         Expanded(child: _reading ? _read(book) : _write(book)),
       ]);
 
@@ -247,7 +314,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   }
 
   void _editStory(_Entry e) {
-    final draft = _c('a${e.id}', e.answer);
+    final draft = _story(e);
     _editText(e.title, draft.text, (t) async {
       await _col.doc(e.id).update({'answer': t});
       draft.text = t;
@@ -255,7 +322,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   }
 
   void _editMeta(String key, String title, String saved) {
-    final draft = _c(key, saved);
+    final draft = _metaText(key, {key: saved});
     _editText(title, draft.text, (t) async {
       await _col.doc('meta').set({key: t}, SetOptions(merge: true));
       draft.text = t;
@@ -323,12 +390,15 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               title: const Text('Cover, preface and epilogue'),
               childrenPadding: const EdgeInsets.all(16),
               children: [
-                _field(_c('title', str(book.meta, 'title', '')), 'Book title'),
-                _field(_c('author', str(book.meta, 'author', '')), 'Author name'),
-                _field(_c('preface', str(book.meta, 'preface', '')), 'Preface: why I am writing this', lines: 4),
-                _field(_c('epilogue', str(book.meta, 'epilogue', '')), 'Epilogue: where I am now', lines: 3),
+                _field(_metaText('title', book.meta), 'Book title'),
+                _field(_metaText('author', book.meta), 'Author name'),
+                _field(_metaText('preface', book.meta), 'Preface: why I am writing this', lines: 4),
+                _field(_metaText('epilogue', book.meta), 'Epilogue: where I am now', lines: 3),
                 FilledButton(
                   onPressed: () async {
+                    for (final k in ['title', 'author', 'preface', 'epilogue']) {
+                      _cancel(k);
+                    }
                     final ok = await _run(context, () => _col.doc('meta').set({
                           for (final k in ['title', 'author', 'preface', 'epilogue'])
                             if (_c(k).text.trim().isNotEmpty) k: _c(k).text.trim(),
@@ -445,8 +515,8 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   }
 
   Widget _card(_Book book, _Entry e) {
-    final story = _c('a${e.id}', e.answer);
-    final note = _c('n${e.id}');
+    final story = _story(e);
+    final note = _draft(e);
     return Card(
       child: ExpansionTile(
         key: PageStorageKey(e.id),
@@ -460,8 +530,12 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
           _field(story, 'My story: the challenge and how I plan to face it', lines: 4),
           FilledButton(
             onPressed: () async {
+              _cancel('a${e.id}');
               final ok = await _run(context, () => _col.doc(e.id).update({'answer': story.text.trim()}));
-              if (ok && mounted) snack(context, 'Saved.');
+              if (ok && mounted) {
+                _status.value = 'All your writing is saved.';
+                snack(context, 'Saved.');
+              }
             },
             child: const Text('Save my story'),
           ),
@@ -471,7 +545,9 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             onPressed: () async {
               final t = note.text.trim();
               if (t.isEmpty) return;
+              _cancel('n${e.id}');
               final ok = await _run(context, () => _col.doc(e.id).update({
+                    'draft': '',
                     'notes': FieldValue.arrayUnion([
                       {'t': _now(), 'text': t}
                     ])
@@ -505,6 +581,8 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             TextButton(
               onPressed: () async {
                 if (await confirm(context, 'Delete this challenge and all its notes for good?') && mounted) {
+                  _cancel('a${e.id}');
+                  _cancel('n${e.id}');
                   await _run(context, () => _col.doc(e.id).delete());
                 }
               },
@@ -518,7 +596,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   // ---------------------------------------------------------------- Read
 
-  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A), _sky = Color(0xFFBFE1F6), _spine = Color(0xFF7FB6DC), _navy = Color(0xFF1B3A5C);
+  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A), _gold = Color(0xFFE9C77B);
 
   TextStyle _serif(double size, {FontWeight? weight, FontStyle? style, Color color = _ink}) =>
       GoogleFonts.ebGaramond(fontSize: size, height: 1.55, fontWeight: weight, fontStyle: style, color: color);
@@ -545,20 +623,20 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   Widget _cover(_Book book) => Container(
         margin: const EdgeInsets.fromLTRB(10, 20, 20, 20),
         padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(border: Border.all(color: _navy, width: 2)),
+        decoration: BoxDecoration(border: Border.all(color: _gold, width: 2)),
         child: Container(
-          decoration: BoxDecoration(border: Border.all(color: _navy)),
+          decoration: BoxDecoration(border: Border.all(color: _gold)),
           alignment: Alignment.center,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(children: [
-              Text(book.title, textAlign: TextAlign.center, style: _serif(48, weight: FontWeight.w700, color: _navy).copyWith(height: 1.15)),
+              Text(book.title, textAlign: TextAlign.center, style: _serif(48, weight: FontWeight.w700, color: _gold).copyWith(height: 1.15)),
               const SizedBox(height: 20),
-              Container(width: 90, height: 2, color: _navy),
+              Container(width: 90, height: 2, color: _gold),
               const SizedBox(height: 20),
-              Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(14, color: _navy).copyWith(letterSpacing: 3)),
+              Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(14, color: _gold).copyWith(letterSpacing: 3)),
               const SizedBox(height: 70),
-              Text(book.author, textAlign: TextAlign.center, style: _serif(24, color: _navy)),
+              Text(book.author, textAlign: TextAlign.center, style: _serif(24, color: _gold)),
             ]),
           ),
         ),
@@ -655,13 +733,13 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               child: Container(
                 margin: const EdgeInsets.all(12),
                 decoration: const BoxDecoration(
-                  color: _spine,
+                  color: _leather,
                   borderRadius: BorderRadius.all(Radius.circular(10)),
                   boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 10))],
                 ),
                 padding: const EdgeInsets.only(left: 10),
                 child: Container(
-                  color: i == 0 ? _sky : _paper,
+                  color: i == 0 ? _leather : _paper,
                   width: double.infinity,
                   height: double.infinity,
                   child: i == 0 ? _cover(book) : SingleChildScrollView(

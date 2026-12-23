@@ -6,6 +6,7 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sundram Awasthi | Portfolio</title>
+  <link rel="canonical" href="https://sundaramawasthi.github.io/">
   <meta name="description" content="Portfolio of Sundram Awasthi, M.Tech CSE student at GLA University: AI/ML and data analytics projects, research, newsletters, YouTube lessons and study notes.">
   <meta name="author" content="Sundram Awasthi">
 
@@ -13,10 +14,33 @@
   <meta property="og:site_name" content="Sundram Awasthi">
   <meta property="og:title" content="Sundram Awasthi | Portfolio">
   <meta property="og:description" content="M.Tech CSE student at GLA University. AI/ML and data analytics projects, research, newsletters, YouTube lessons and study notes.">
-  <meta property="og:url" content="https://sundramportfolios.netlify.app/">
+  <meta property="og:url" content="https://sundaramawasthi.github.io/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Sundram Awasthi | Portfolio">
   <meta name="twitter:description" content="AI/ML and data analytics projects, research, newsletters, YouTube lessons and study notes.">
+
+  <!-- Tells search engines who this site is about -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    "url": "https://sundaramawasthi.github.io/",
+    "name": "Sundram Awasthi | Portfolio",
+    "mainEntity": {
+      "@type": "Person",
+      "name": "Sundram Awasthi",
+      "alternateName": "Sundaram Awasthi",
+      "url": "https://sundaramawasthi.github.io/",
+      "description": "M.Tech CSE student at GLA University working on AI/ML, data analytics, computer vision and multimodal AI.",
+      "affiliation": {"@type": "CollegeOrUniversity", "name": "GLA University"},
+      "sameAs": [
+        "https://github.com/sundaramawasthi",
+        "https://www.linkedin.com/in/sundram-awasthi-97603b20b/",
+        "https://www.youtube.com/@TechGSwithSundram"
+      ]
+    }
+  }
+  </script>
 
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -52,8 +76,8 @@
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       font-weight: 800; font-size: 20px; letter-spacing: 1px; color: #fff;
     }
-    .name { font-size: 22px; font-weight: 700; letter-spacing: .3px; }
-    .msg { font-size: 14px; opacity: .8; }
+    .name { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: .3px; }
+    .msg { padding: 0 20px; text-align: center; font-size: 14px; opacity: .8; }
     .dots span { display: inline-block; animation: blink 1.4s infinite both; }
     .dots span:nth-child(2) { animation-delay: .2s; }
     .dots span:nth-child(3) { animation-delay: .4s; }
@@ -67,8 +91,8 @@
 <body>
   <div id="splash" role="status" aria-live="polite">
     <div class="ring"><div class="initials">SA</div></div>
-    <div class="name">Sundram Awasthi</div>
-    <div class="msg">Portfolio</div>
+    <h1 class="name">Sundram Awasthi</h1>
+    <div class="msg">Portfolio: M.Tech CSE student at GLA University, AI/ML and data analytics</div>
     <div class="bar"><i></i></div>
   </div>
   <script>
@@ -86,6 +110,10 @@
       setTimeout(hide, 25000);
     })();
   </script>
+  <noscript>
+    <p>Sundram Awasthi is an M.Tech CSE student at GLA University working on AI/ML and data analytics. This portfolio needs JavaScript.
+      See also <a href="https://github.com/sundaramawasthi">GitHub</a>, <a href="https://www.linkedin.com/in/sundram-awasthi-97603b20b/">LinkedIn</a> and <a href="https://www.youtube.com/@TechGSwithSundram">YouTube</a>.</p>
+  </noscript>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
