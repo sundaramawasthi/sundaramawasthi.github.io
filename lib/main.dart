@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'admin.dart';
+import 'autobiography.dart';
 import 'data.dart';
 import 'docs.dart';
 import 'firebase_config.dart';
@@ -65,6 +66,7 @@ const navItems = <String, String>{
   'writing': 'Newsletter',
   'videos': 'YouTube',
   'documents': 'Documents',
+  'autobiography': 'Autobiography',
   'contact': 'Contact',
 };
 
@@ -121,6 +123,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   void go(String id) {
+    if (id == 'autobiography') {
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AutobiographyPage()));
+      return;
+    }
     final c = keys[id]?.currentContext;
     if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 800), curve: Curves.easeInOutCubic);
   }
@@ -159,7 +165,7 @@ class _HomePageState extends State<HomePage> {
   // ---------------------------------------------------------------- Page shell
 
   Widget page(Site s) {
-    final wide = MediaQuery.sizeOf(context).width > 1240;
+    final wide = MediaQuery.sizeOf(context).width > 1380;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final initials = s.t('name').split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join().toUpperCase();
     return Scaffold(

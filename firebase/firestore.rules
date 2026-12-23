@@ -16,6 +16,9 @@ service cloud.firestore {
     match /files/{id} { allow read: if true; allow write: if isAdmin(); }
     match /fileChunks/{id} { allow read: if true; allow write: if isAdmin(); }
 
+    // Private: only the admin can read or write the autobiography.
+    match /autobiography/{id} { allow read, write: if isAdmin(); }
+
     match /messages/{id} {
       allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'message', 'createdAt'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 100

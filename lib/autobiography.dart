@@ -1,0 +1,602 @@
+// Private autobiography: challenges as questions, daily notes, and a book view.
+// Everything lives in the Firestore collection "autobiography" (admin only, see firebase/firestore.rules).
+import 'dart:convert';
+import 'dart:js_interop';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:web/web.dart' as web;
+
+import 'admin.dart';
+import 'data.dart';
+import 'store.dart';
+import 'ui.dart';
+
+CollectionReference<Map<String, dynamic>> get _col => FirebaseFirestore.instance.collection('autobiography');
+
+const _areas = ['Studies and exams', 'Career', 'Philosophy and thinking', 'Daily life', 'Family and relationships', 'Health', 'Other'];
+
+const _styles = <String, List<String>>{
+  'Life stages': ['Childhood and family', 'School days', 'College and higher study', 'Work and career', 'Looking ahead'],
+  'Four phases (Wings of Fire)': ['Orientation', 'Creation', 'Propitiation', 'Contemplation'],
+  'Experiments (after Gandhi)': ['My experiments in study', 'My experiments in habits', 'My experiments with truth and belief'],
+  'Themes': ['Struggles', 'People who shaped me', 'What I believe', 'Turning points'],
+};
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+String _date(int ms) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  return '${d.day} ${_months[d.month - 1]} ${d.year}';
+}
+
+int _now() => DateTime.now().millisecondsSinceEpoch;
+
+class _Entry {
+  final String id;
+  final Map<String, dynamic> m;
+  _Entry(this.id, this.m);
+  String get title => str(m, 'title', '');
+  String get head => str(m, 'head', '');
+  String get area => str(m, 'area', 'Other');
+  String get answer => str(m, 'answer', '');
+  int get order => numOf(m, 'order', 0).toInt();
+  List<Map<String, dynamic>> get notes => [for (final n in (m['notes'] as List? ?? const [])) Map<String, dynamic>.from(n as Map)];
+}
+
+class _Group {
+  final _Entry? head;
+  final List<_Entry> items;
+  _Group(this.head, this.items);
+  String get title => head?.title ?? 'Other chapters';
+}
+
+class _Book {
+  Map<String, dynamic> meta = {};
+  List<_Entry> heads = [], entries = [];
+
+  _Book(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    for (final d in docs) {
+      final m = d.data();
+      if (d.id == 'meta') {
+        meta = m;
+      } else {
+        (m['type'] == 'heading' ? heads : entries).add(_Entry(d.id, m));
+      }
+    }
+    heads.sort((a, b) => a.order.compareTo(b.order));
+    entries.sort((a, b) => a.order.compareTo(b.order));
+  }
+
+  String get title => str(meta, 'title', 'My Life Book');
+  String get author => str(meta, 'author', 'Sundram Awasthi');
+
+  List<_Group> get groups {
+    final ids = {for (final h in heads) h.id};
+    final loose = entries.where((e) => !ids.contains(e.head)).toList();
+    return [
+      for (final h in heads) _Group(h, entries.where((e) => e.head == h.id).toList()),
+      if (loose.isNotEmpty) _Group(null, loose),
+    ];
+  }
+
+  String asText() {
+    final b = StringBuffer('$title\n$author\n\n');
+    if (str(meta, 'preface', '').isNotEmpty) b.writeln('PREFACE\n${str(meta, 'preface', '')}\n');
+    b.writeln('CONTENTS');
+    for (final g in groups) {
+      b.writeln(g.title);
+      for (final e in g.items) {
+        b.writeln('  - ${e.title}');
+      }
+    }
+    for (final g in groups) {
+      b.writeln('\n== ${g.title} ==');
+      for (final e in g.items) {
+        b.writeln('\n${e.title}\n${e.answer}');
+        for (final n in e.notes) {
+          b.writeln('\n${_date(numOf(n, 't', 0).toInt())}\n${str(n, 'text', '')}');
+        }
+      }
+    }
+    if (str(meta, 'epilogue', '').isNotEmpty) b.writeln('\nEPILOGUE\n${str(meta, 'epilogue', '')}');
+    return b.toString();
+  }
+}
+
+void _download(String text) {
+  web.HTMLAnchorElement()
+    ..href = 'data:text/plain;charset=utf-8;base64,${base64Encode(utf8.encode(text))}'
+    ..download = 'my-life-book.txt'
+    ..click();
+}
+
+Future<bool> _run(BuildContext context, Future<void> Function() job) async {
+  try {
+    await job();
+    return true;
+  } catch (e) {
+    if (context.mounted) snack(context, 'Could not save: $e');
+    return false;
+  }
+}
+
+class AutobiographyPage extends StatefulWidget {
+  const AutobiographyPage({super.key});
+  @override
+  State<AutobiographyPage> createState() => _AutobiographyPageState();
+}
+
+class _AutobiographyPageState extends State<AutobiographyPage> {
+  // Created once, so that rebuilding the page does not restart the connection.
+  final Stream<User?>? _auth = fbReady ? FirebaseAuth.instance.authStateChanges() : null;
+  Stream<QS>? _docs;
+  // One controller per text box: typed text survives when the database refreshes the page.
+  final _text = <String, TextEditingController>{};
+  final _pages = PageController();
+  bool _reading = false, _byDate = false;
+  int _page = 0;
+  String _newHead = '', _newArea = _areas.first;
+
+  TextEditingController _c(String key, [String start = '']) => _text.putIfAbsent(key, () => TextEditingController(text: start));
+
+  @override
+  void dispose() {
+    for (final c in _text.values) {
+      c.dispose();
+    }
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Autobiography')),
+      body: !fbReady
+          ? const Center(child: Text('The database is not available right now.'))
+          : StreamBuilder<User?>(
+              stream: _auth,
+              builder: (context, auth) {
+                if (!isAdmin(auth.data)) return _locked();
+                return StreamBuilder<QS>(
+                  stream: _docs ??= _col.snapshots(),
+                  builder: (context, snap) {
+                    if (snap.hasError) {
+                      return const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Could not open the book. Check that the new Firestore rules are published.'),
+                        ),
+                      );
+                    }
+                    if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                    final book = _Book(snap.data!.docs);
+                    return Column(children: [
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(value: false, label: Text('Write'), icon: Icon(Icons.edit)),
+                            ButtonSegment(value: true, label: Text('Read my book'), icon: Icon(Icons.menu_book)),
+                          ],
+                          selected: {_reading},
+                          onSelectionChanged: (v) => setState(() {
+                            _reading = v.first;
+                            _page = 0;
+                          }),
+                        ),
+                      ),
+                      Expanded(child: _reading ? _read(book) : _write(book)),
+                    ]);
+                  },
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _locked() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.lock_outline, size: 56),
+          const SizedBox(height: 12),
+          const Text('This book is private.'),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => loginDialog(context), child: const Text('Sign in')),
+        ]),
+      );
+
+  // ---------------------------------------------------------------- Write
+
+  Widget _field(TextEditingController c, String label, {int lines = 1}) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: c,
+          minLines: lines,
+          maxLines: lines == 1 ? 1 : lines + 8,
+          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), alignLabelWithHint: true),
+        ),
+      );
+
+  Widget _headPicker(_Book book, String value, void Function(String) pick) => DropdownButton<String>(
+        isExpanded: true,
+        value: book.heads.any((h) => h.id == value) ? value : '',
+        items: [
+          const DropdownMenuItem(value: '', child: Text('No heading')),
+          for (final h in book.heads) DropdownMenuItem(value: h.id, child: Text(h.title)),
+        ],
+        onChanged: (v) => pick(v ?? ''),
+      );
+
+  Future<void> _addHeadings(_Book book, List<String> titles) => _run(context, () async {
+        var order = book.heads.isEmpty ? 0 : book.heads.last.order + 1;
+        final batch = FirebaseFirestore.instance.batch();
+        for (final t in titles) {
+          if (book.heads.any((h) => h.title == t)) continue;
+          batch.set(_col.doc(), {'type': 'heading', 'title': t, 'order': order++});
+        }
+        await batch.commit();
+      });
+
+  Future<void> _move(_Book book, int i, int step) async {
+    final j = i + step;
+    if (j < 0 || j >= book.heads.length) return;
+    final list = [...book.heads];
+    final a = list[i];
+    list[i] = list[j];
+    list[j] = a;
+    await _run(context, () async {
+      final batch = FirebaseFirestore.instance.batch();
+      for (var k = 0; k < list.length; k++) {
+        batch.update(_col.doc(list[k].id), {'order': k});
+      }
+      await batch.commit();
+    });
+  }
+
+  Widget _write(_Book book) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Card(
+            child: ExpansionTile(
+              key: const PageStorageKey('cover'),
+              title: const Text('Cover, preface and epilogue'),
+              childrenPadding: const EdgeInsets.all(16),
+              children: [
+                _field(_c('title', str(book.meta, 'title', '')), 'Book title'),
+                _field(_c('author', str(book.meta, 'author', '')), 'Author name'),
+                _field(_c('preface', str(book.meta, 'preface', '')), 'Preface: why I am writing this', lines: 4),
+                _field(_c('epilogue', str(book.meta, 'epilogue', '')), 'Epilogue: where I am now', lines: 3),
+                FilledButton(
+                  onPressed: () async {
+                    final ok = await _run(context, () => _col.doc('meta').set({
+                          for (final k in ['title', 'author', 'preface', 'epilogue'])
+                            if (_c(k).text.trim().isNotEmpty) k: _c(k).text.trim(),
+                        }));
+                    if (ok && mounted) snack(context, 'Saved.');
+                  },
+                  child: const Text('Save these pages'),
+                ),
+              ],
+            ),
+          ),
+          Card(
+            child: ExpansionTile(
+              key: const PageStorageKey('headings'),
+              title: const Text('Headings and writing styles'),
+              childrenPadding: const EdgeInsets.all(16),
+              children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final s in _styles.entries) ActionChip(label: Text(s.key), onPressed: () => _addHeadings(book, s.value)),
+                ]),
+                const SizedBox(height: 12),
+                _field(_c('heading'), 'Your own heading'),
+                FilledButton.tonal(
+                  onPressed: () async {
+                    final t = _c('heading').text.trim();
+                    if (t.isEmpty) return;
+                    await _addHeadings(book, [t]);
+                    _c('heading').clear();
+                  },
+                  child: const Text('Add heading'),
+                ),
+              ],
+            ),
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('New challenge', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 12),
+                _field(_c('question'), 'Your question, e.g. How will I clear my exams?'),
+                DropdownButton<String>(
+                  isExpanded: true,
+                  value: _newArea,
+                  items: [for (final a in _areas) DropdownMenuItem(value: a, child: Text(a))],
+                  onChanged: (v) => setState(() => _newArea = v ?? _newArea),
+                ),
+                _headPicker(book, _newHead, (v) => setState(() => _newHead = v)),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: () async {
+                    final t = _c('question').text.trim();
+                    if (t.isEmpty) return;
+                    final ok = await _run(context, () => _col.doc().set({'title': t, 'area': _newArea, 'head': _newHead, 'answer': '', 'notes': [], 'order': _now()}));
+                    if (ok) _c('question').clear();
+                  },
+                  child: const Text('Add challenge'),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Table of contents', style: Theme.of(context).textTheme.headlineSmall),
+          for (final g in book.groups) ...[
+            _headRow(book, g),
+            for (final e in g.items) _card(book, e),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _headRow(_Book book, _Group g) {
+    final h = g.head;
+    final i = h == null ? -1 : book.heads.indexWhere((x) => x.id == h.id);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 4),
+      child: Row(children: [
+        Expanded(child: Text(g.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+        if (h != null) ...[
+          IconButton(tooltip: 'Move up', icon: const Icon(Icons.arrow_upward), onPressed: () => _move(book, i, -1)),
+          IconButton(tooltip: 'Move down', icon: const Icon(Icons.arrow_downward), onPressed: () => _move(book, i, 1)),
+          IconButton(tooltip: 'Rename', icon: const Icon(Icons.edit), onPressed: () => _rename(h)),
+          IconButton(
+            tooltip: 'Delete heading',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              if (await confirm(context, 'Delete this heading? Its challenges are kept.') && mounted) {
+                await _run(context, () => _col.doc(h.id).delete());
+              }
+            },
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Future<void> _rename(_Entry e) async {
+    var value = e.title;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename'),
+        content: TextFormField(initialValue: e.title, autofocus: true, onChanged: (v) => value = v),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok == true && value.trim().isNotEmpty && mounted) {
+      await _run(context, () => _col.doc(e.id).update({'title': value.trim()}));
+    }
+  }
+
+  Widget _card(_Book book, _Entry e) {
+    final story = _c('a${e.id}', e.answer);
+    final note = _c('n${e.id}');
+    return Card(
+      child: ExpansionTile(
+        key: PageStorageKey(e.id),
+        title: Text(e.title),
+        subtitle: Text('${e.area} · ${e.notes.length} daily notes'),
+        childrenPadding: const EdgeInsets.all(16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _headPicker(book, e.head, (v) => _run(context, () => _col.doc(e.id).update({'head': v}))),
+          const SizedBox(height: 8),
+          _field(story, 'My story: the challenge and how I plan to face it', lines: 4),
+          FilledButton(
+            onPressed: () async {
+              final ok = await _run(context, () => _col.doc(e.id).update({'answer': story.text.trim()}));
+              if (ok && mounted) snack(context, 'Saved.');
+            },
+            child: const Text('Save my story'),
+          ),
+          const SizedBox(height: 16),
+          _field(note, 'Today: what did I do? What was hard? What next?', lines: 3),
+          FilledButton.tonal(
+            onPressed: () async {
+              final t = note.text.trim();
+              if (t.isEmpty) return;
+              final ok = await _run(context, () => _col.doc(e.id).update({
+                    'notes': FieldValue.arrayUnion([
+                      {'t': _now(), 'text': t}
+                    ])
+                  }));
+              if (ok) note.clear();
+            },
+            child: const Text("Add today's note"),
+          ),
+          for (final n in e.notes)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_date(numOf(n, 't', 0).toInt())),
+              subtitle: Text(str(n, 'text', '')),
+              trailing: IconButton(
+                tooltip: 'Delete note',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  if (await confirm(context, 'Delete this note?') && mounted) {
+                    await _run(context, () => _col.doc(e.id).update({
+                          'notes': FieldValue.arrayRemove([n])
+                        }));
+                  }
+                },
+              ),
+            ),
+          Wrap(spacing: 8, children: [
+            TextButton(onPressed: () => _rename(e), child: const Text('Change question')),
+            TextButton(
+              onPressed: () async {
+                if (await confirm(context, 'Delete this challenge and all its notes for good?') && mounted) {
+                  await _run(context, () => _col.doc(e.id).delete());
+                }
+              },
+              child: const Text('Delete challenge'),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- Read
+
+  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A);
+
+  TextStyle _serif(double size, {FontWeight? weight, FontStyle? style, Color color = _ink}) =>
+      GoogleFonts.ebGaramond(fontSize: size, height: 1.55, fontWeight: weight, fontStyle: style, color: color);
+
+  Widget _heading(String text, {double size = 30}) => Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: Text(text, textAlign: TextAlign.center, style: _serif(size, weight: FontWeight.w700)),
+      );
+
+  Widget _label(String text) => Text(text.toUpperCase(), textAlign: TextAlign.center, style: _serif(14, color: _leather).copyWith(letterSpacing: 2));
+
+  Widget _para(String text) => Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(text, style: _serif(19)));
+
+  void _turn(int n) => _pages.animateToPage(n, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic);
+
+  Widget _read(_Book book) {
+    final preface = str(book.meta, 'preface', ''), epilogue = str(book.meta, 'epilogue', '');
+    final chapters = <List<Widget>>[];
+    final ids = <String>[];
+    if (_byDate) {
+      final all = [
+        for (final e in book.entries)
+          for (final n in e.notes) (numOf(n, 't', 0).toInt(), e.title, str(n, 'text', ''))
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      for (final n in all) {
+        chapters.add([_label('Diary'), _heading(_date(n.$1)), _label(n.$2), const SizedBox(height: 20), _para(n.$3)]);
+      }
+    } else {
+      var number = 0;
+      for (final g in book.groups) {
+        for (final e in g.items) {
+          ids.add(e.id);
+          chapters.add([
+            _label(g.title),
+            const SizedBox(height: 8),
+            _label('Chapter ${++number}'),
+            _heading(e.title),
+            _para(e.answer.isEmpty ? 'Not written yet.' : e.answer),
+            for (final n in e.notes) ...[
+              Text(_date(numOf(n, 't', 0).toInt()), style: _serif(17, style: FontStyle.italic, color: _leather)),
+              _para(str(n, 'text', '')),
+            ],
+          ]);
+        }
+      }
+    }
+
+    final before = preface.isEmpty ? 2 : 3; // cover, preface, contents
+    var number = before;
+    final contents = <Widget>[
+      _heading('Contents'),
+      if (!_byDate)
+        for (final g in book.groups) ...[
+          Padding(padding: const EdgeInsets.only(top: 10), child: Text(g.title, style: _serif(20, weight: FontWeight.w700))),
+          for (final e in g.items)
+            () {
+              final target = number++;
+              return InkWell(
+                onTap: () => _turn(target),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Flexible(child: Text(e.title, style: _serif(18))),
+                  Expanded(child: Text(' ' + '. ' * 80, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: _serif(18, color: Colors.black26))),
+                  Text(' ${target + 1}', style: _serif(18)),
+                ]),
+              );
+            }(),
+        ]
+      else
+        _para('${chapters.length} diary entries, in date order.'),
+    ];
+
+    final pages = <List<Widget>>[
+      [
+        const SizedBox(height: 90),
+        _heading(book.title, size: 46),
+        _label('An autobiography'),
+        const SizedBox(height: 60),
+        _heading(book.author, size: 24),
+      ],
+      if (preface.isNotEmpty) [_heading('Preface'), _para(preface)],
+      contents,
+      ...chapters,
+      if (epilogue.isNotEmpty) [_heading('Epilogue'), _para(epilogue)],
+    ];
+    final shown = _page.clamp(0, pages.length - 1);
+
+    return Column(children: [
+      Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        FilterChip(
+          label: const Text('Read by date, like a diary'),
+          selected: _byDate,
+          onSelected: (v) {
+            setState(() {
+              _byDate = v;
+              _page = 0;
+            });
+            if (_pages.hasClients) _pages.jumpToPage(0);
+          },
+        ),
+        TextButton.icon(onPressed: () => _download(book.asText()), icon: const Icon(Icons.download), label: const Text('Download')),
+      ]),
+      Expanded(
+        child: PageView.builder(
+          controller: _pages,
+          itemCount: pages.length,
+          onPageChanged: (i) => setState(() => _page = i),
+          itemBuilder: (context, i) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Container(
+                margin: const EdgeInsets.all(12),
+                decoration: const BoxDecoration(
+                  color: _leather,
+                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                  boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 10))],
+                ),
+                padding: const EdgeInsets.only(left: 10),
+                child: Container(
+                  color: _paper,
+                  width: double.infinity,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 36),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[i]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left), onPressed: shown == 0 ? null : () => _turn(shown - 1)),
+          Text('Page ${shown + 1} of ${pages.length}'),
+          IconButton(tooltip: 'Next page', icon: const Icon(Icons.chevron_right), onPressed: shown == pages.length - 1 ? null : () => _turn(shown + 1)),
+        ]),
+      ),
+    ]);
+  }
+}
