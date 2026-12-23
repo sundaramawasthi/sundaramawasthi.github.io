@@ -42,10 +42,12 @@ JSFunction? get _speechClass => (globalContext['SpeechRecognition'] ?? globalCon
 /// Listens until stopped. Only one box can listen at a time.
 class _Dictation {
   static _Dictation? _active;
-  final void Function(String) onWords;
+  final void Function(String) onGhost; // words heard so far, still changing
+  final void Function(String) onWords; // finished words
   final void Function(String? problem) onStop;
   _Recognition? _rec;
-  _Dictation(this.onWords, this.onStop);
+  String _heard = '';
+  _Dictation(this.onGhost, this.onWords, this.onStop);
 
   void start(String lang) {
     _active?.stop();
@@ -58,12 +60,16 @@ class _Dictation {
     final rec = _rec = speech.callAsConstructor<JSObject>() as _Recognition;
     rec.lang = lang;
     rec.continuous = false; // one sentence at a time, then listen again (avoids repeated words on phones)
-    rec.interimResults = false;
+    rec.interimResults = true; // gives the words while they are being spoken
     rec.onresult = ((_SpeechEvent e) {
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        final r = e.results.item(i);
-        if (r.isFinal) onWords(r.item(0).transcript);
+      var text = '';
+      for (var i = 0; i < e.results.length; i++) {
+        final part = e.results.item(i).item(0).transcript.trim();
+        // Some phones repeat the whole sentence in each part, so take the longer one.
+        text = part.startsWith(text) ? part : '$text $part';
       }
+      _heard = text;
+      onGhost(text);
     }).toJS;
     rec.onerror = ((_SpeechEvent e) {
       if (e.error == 'no-speech' || e.error == 'aborted') return;
@@ -75,9 +81,18 @@ class _Dictation {
       });
     }).toJS;
     rec.onend = (() {
+      _keep();
       if (_active == this) _listen();
     }).toJS;
     _listen();
+  }
+
+  /// Moves the ghost words into the writing.
+  void _keep() {
+    final words = _heard.trim();
+    _heard = '';
+    if (words.isEmpty) return;
+    onWords(words);
   }
 
   void _listen() {
@@ -89,15 +104,21 @@ class _Dictation {
   }
 
   void stop([String? problem]) {
+    if (close()) onStop(problem);
+  }
+
+  /// Switches the microphone off and keeps the words heard so far.
+  bool close() {
     if (_active == this) _active = null;
     final rec = _rec;
-    if (rec == null) return;
+    if (rec == null) return false;
     _rec = null;
     rec.onresult = null;
     rec.onerror = null;
     rec.onend = null;
     rec.abort();
-    onStop(problem);
+    _keep();
+    return true;
   }
 }
 
@@ -116,28 +137,28 @@ class _WriterState extends State<Writer> {
   static String _lang = 'en-IN';
   final _undo = UndoHistoryController();
   late final _speech = _Dictation(
-    (words) => widget.controller.addSpoken(words),
+    (words) => setState(() => _ghost = words),
+    (words) {
+      _ghost = '';
+      widget.controller.addSpoken(words);
+      if (!_closing) setState(() {});
+    },
     (problem) {
       if (!mounted) return;
-      setState(() => _listening = false);
+      setState(() {
+        _listening = false;
+        _ghost = '';
+      });
       if (problem != null) snack(context, problem);
     },
   );
-  bool _listening = false;
-
-  @override
-  void deactivate() {
-    // Leaving the page switches the microphone off.
-    if (_listening) {
-      _listening = false;
-      final s = _speech;
-      WidgetsBinding.instance.addPostFrameCallback((_) => s.stop());
-    }
-    super.deactivate();
-  }
+  bool _listening = false, _closing = false;
+  String _ghost = '';
 
   @override
   void dispose() {
+    _closing = true;
+    if (_listening) _speech.close(); // leaving the page switches the microphone off
     _undo.dispose();
     super.dispose();
   }
@@ -230,11 +251,6 @@ class _WriterState extends State<Writer> {
           ]),
         ),
         const SizedBox(height: 6),
-        if (_listening)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text('Listening… speak now. Your words appear after each sentence.', style: TextStyle(color: cs.error)),
-          ),
         TextField(
           key: PageStorageKey('box ${widget.label}'), // own key, or it clashes with the card's saved open/closed state
           controller: c,
@@ -243,6 +259,23 @@ class _WriterState extends State<Writer> {
           maxLines: widget.lines + 10,
           decoration: InputDecoration(labelText: widget.label, border: const OutlineInputBorder(), alignLabelWithHint: true),
         ),
+        if (_listening)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(color: cs.surfaceContainerHighest.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(8)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.mic, size: 18, color: cs.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _ghost.isEmpty ? 'Listening… speak now.' : '$_ghost…',
+                  style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic, color: cs.onSurfaceVariant.withValues(alpha: 0.75)),
+                ),
+              ),
+            ]),
+          ),
       ]),
     );
   }

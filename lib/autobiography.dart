@@ -161,15 +161,20 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
           last = c.text;
           _cancel(key);
           if (c.text.trim().isEmpty && !allowEmpty) {
-            _status.value = 'This box is empty. Press its save button if you want to keep it empty.';
+            _say('This box is empty. Press its save button if you want to keep it empty.');
             return;
           }
           final text = c.text;
-          _status.value = 'Saving…';
+          _say('Saving…');
           _jobs[key] = () => save(text);
           _timers[key] = Timer(const Duration(milliseconds: 1200), () => _flush(key));
         });
         return c;
+      });
+
+  /// Shows a status a moment later, because words can also arrive while the page is closing.
+  void _say(String text) => scheduleMicrotask(() {
+        if (mounted) _status.value = text;
       });
 
   void _cancel(String key) {
