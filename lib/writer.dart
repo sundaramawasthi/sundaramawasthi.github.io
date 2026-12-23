@@ -236,6 +236,7 @@ class _WriterState extends State<Writer> {
             child: Text('Listening… speak now. Your words appear after each sentence.', style: TextStyle(color: cs.error)),
           ),
         TextField(
+          key: PageStorageKey('box ${widget.label}'), // own key, or it clashes with the card's saved open/closed state
           controller: c,
           undoController: _undo,
           minLines: widget.lines,

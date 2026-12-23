@@ -48,7 +48,7 @@ class MarkedController extends TextEditingController {
         } else {
           spans.addAll([
             TextSpan(text: '[[', style: faint),
-            TextSpan(text: words, style: TextStyle(fontStyle: FontStyle.italic, color: cs.tertiary)),
+            TextSpan(text: words, style: TextStyle(fontStyle: FontStyle.italic, color: cs.secondary)),
             TextSpan(text: ']]', style: faint),
           ]);
         }

@@ -219,7 +219,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
       ? Writer(controller: c, label: label, lines: lines)
       : Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: TextField(controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
+          child: TextField(key: PageStorageKey('box $label'), controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
         );
 
   /// Opens a writing box in a window. Returns true when the text was saved.
@@ -451,7 +451,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
       child: ExpansionTile(
         key: PageStorageKey(e.id),
         title: Text(e.title),
-        subtitle: Text('${e.area} · ${e.notes.length} daily notes'),
+        subtitle: Text('${e.area} · ${e.notes.length} daily ${e.notes.length == 1 ? 'note' : 'notes'}'),
         childrenPadding: const EdgeInsets.all(16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -484,7 +484,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(_date(numOf(n, 't', 0).toInt())),
-              subtitle: MarkedText(str(n, 'text', ''), style: DefaultTextStyle.of(context).style.copyWith(fontSize: 15), accent: Theme.of(context).colorScheme.tertiary),
+              subtitle: MarkedText(str(n, 'text', ''), style: DefaultTextStyle.of(context).style.copyWith(fontSize: 15), accent: Theme.of(context).colorScheme.secondary),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(tooltip: 'Edit note', icon: const Icon(Icons.edit_outlined), onPressed: () => _editNote(e.id, n)),
                 IconButton(
@@ -518,7 +518,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   // ---------------------------------------------------------------- Read
 
-  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A);
+  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A), _gold = Color(0xFFE9C77B);
 
   TextStyle _serif(double size, {FontWeight? weight, FontStyle? style, Color color = _ink}) =>
       GoogleFonts.ebGaramond(fontSize: size, height: 1.55, fontWeight: weight, fontStyle: style, color: color);
@@ -540,6 +540,28 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               child: IconButton(tooltip: 'Edit', iconSize: 18, color: _leather, icon: const Icon(Icons.edit_outlined), onPressed: onEdit),
             ),
         ]),
+      );
+
+  Widget _cover(_Book book) => Container(
+        margin: const EdgeInsets.fromLTRB(10, 20, 20, 20),
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(border: Border.all(color: _gold, width: 2)),
+        child: Container(
+          decoration: BoxDecoration(border: Border.all(color: _gold)),
+          alignment: Alignment.center,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(children: [
+              Text(book.title, textAlign: TextAlign.center, style: _serif(48, weight: FontWeight.w700, color: _gold).copyWith(height: 1.15)),
+              const SizedBox(height: 20),
+              Container(width: 90, height: 2, color: _gold),
+              const SizedBox(height: 20),
+              Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(14, color: _gold).copyWith(letterSpacing: 3)),
+              const SizedBox(height: 70),
+              Text(book.author, textAlign: TextAlign.center, style: _serif(24, color: _gold)),
+            ]),
+          ),
+        ),
       );
 
   void _turn(int n) => _pages.animateToPage(n, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic);
@@ -586,11 +608,11 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               final target = number++;
               return InkWell(
                 onTap: () => _turn(target),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Flexible(child: Text(e.title, style: _serif(18))),
+                child: LayoutBuilder(builder: (_, box) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth * 0.8), child: Text(e.title, style: _serif(18))),
                   Expanded(child: Text(' ' + '. ' * 80, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: _serif(18, color: Colors.black26))),
                   Text(' ${target + 1}', style: _serif(18)),
-                ]),
+                ])),
               );
             }(),
         ]
@@ -599,13 +621,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
     ];
 
     final pages = <List<Widget>>[
-      [
-        const SizedBox(height: 90),
-        _heading(book.title, size: 46),
-        _label('An autobiography'),
-        const SizedBox(height: 60),
-        _heading(book.author, size: 24),
-      ],
+      const [], // the cover is drawn by _cover
       if (preface.isNotEmpty) [_heading('Preface'), _para(preface, onEdit: () => _editMeta('preface', 'Preface', preface))],
       contents,
       ...chapters,
@@ -635,7 +651,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
           onPageChanged: (i) => setState(() => _page = i),
           itemBuilder: (context, i) => Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
+              constraints: const BoxConstraints(maxWidth: 680, maxHeight: 900),
               child: Container(
                 margin: const EdgeInsets.all(12),
                 decoration: const BoxDecoration(
@@ -645,9 +661,10 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
                 ),
                 padding: const EdgeInsets.only(left: 10),
                 child: Container(
-                  color: _paper,
+                  color: i == 0 ? _leather : _paper,
                   width: double.infinity,
-                  child: SingleChildScrollView(
+                  height: double.infinity,
+                  child: i == 0 ? _cover(book) : SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 36),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[i]),
                   ),
