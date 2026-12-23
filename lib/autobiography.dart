@@ -484,7 +484,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(_date(numOf(n, 't', 0).toInt())),
-              subtitle: MarkedText(str(n, 'text', ''), style: DefaultTextStyle.of(context).style.copyWith(fontSize: 15), accent: Theme.of(context).colorScheme.secondary),
+              subtitle: MarkedText(str(n, 'text', ''), style: TextStyle(fontSize: 15, height: 1.45, color: Theme.of(context).colorScheme.onSurface), accent: Theme.of(context).colorScheme.secondary),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(tooltip: 'Edit note', icon: const Icon(Icons.edit_outlined), onPressed: () => _editNote(e.id, n)),
                 IconButton(

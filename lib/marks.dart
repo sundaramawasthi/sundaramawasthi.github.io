@@ -125,7 +125,7 @@ class MarkedText extends StatelessWidget {
           TextSpan(
             text: kind == 'comment' ? '($words)' : words,
             style: switch (kind) {
-              'highlight' => const TextStyle(backgroundColor: highlightColor),
+              'highlight' => const TextStyle(backgroundColor: highlightColor, color: Color(0xFF2B241B)),
               'comment' => TextStyle(fontStyle: FontStyle.italic, color: accent, fontSize: (style.fontSize ?? 16) * 0.85),
               _ => null,
             },
