@@ -8,10 +8,6 @@ const { chromium } = require('playwright');
   const db = async () => { const r = await fetch('http://localhost:8080/v1/projects/demo-test/databases/(default)/documents/autobiography', { headers: { Authorization: 'Bearer owner' } }); return JSON.stringify(((await r.json()).documents||[]).map(d => d.fields)); };
   const box = n => p.getByRole('textbox', { name: n }).first();
   const type = async (n, t) => { await box(n).click(); await p.waitForTimeout(400); await p.keyboard.type(t, { delay: 30 }); };
-  // Pretend microphone: grows a sentence, finishes the first one, leaves the second one unfinished.
-  const fake = () => { let n = 0; class F { start(){ n++; const ev=(t,f)=>{ const R={isFinal:f,length:1,item:()=>({transcript:t})}; this.onresult&&this.onresult({resultIndex:0,results:{length:1,item:()=>R}}); };
-      if(n===1){ setTimeout(()=>ev('today I',false),400); setTimeout(()=>ev('today I studied',false),900); setTimeout(()=>{ev('today I studied trees',true); this.onend&&this.onend();},4000);}
-      if(n===2){ setTimeout(()=>ev('and tomorrow',false),500);} } abort(){ window.aborted=(window.aborted||0)+1; } } window.SpeechRecognition=F; window.webkitSpeechRecognition=F; };
   const seed = async (id, f) => { const r = await fetch('http://localhost:8080/v1/projects/demo-test/databases/(default)/documents/autobiography/'+id, { method:'PATCH', headers:{Authorization:'Bearer owner','Content-Type':'application/json'}, body: JSON.stringify({fields:f}) }); if(!r.ok) console.log('SEED', await r.text()); };
   const S = v => ({stringValue:v}), N = v => ({integerValue:String(v)});
   await seed('meta', {title:S('My Life Book'), author:S('Sundram Awasthi'), preface:S('Sample preface. This page tells the reader why the book is being written.')});
