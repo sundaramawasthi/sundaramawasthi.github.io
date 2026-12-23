@@ -2,7 +2,10 @@
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:web/web.dart' as web;
 
 import 'admin.dart';
 import 'marks.dart';
@@ -122,13 +125,104 @@ class _Dictation {
   }
 }
 
+/// Call before saving, so that the last spoken words are included.
+void stopSpeaking() => _Dictation._active?.stop();
+
+/// Uses the whole screen where the browser allows it (iPhones do not).
+void setBrowserFullScreen(bool on) {
+  try {
+    if (on && web.document.fullscreenElement == null) {
+      web.document.documentElement!.requestFullscreen().toDart.then((_) {}, onError: (_) {});
+    } else if (!on && web.document.fullscreenElement != null) {
+      web.document.exitFullscreen().toDart.then((_) {}, onError: (_) {});
+    }
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------- Full page writing
+
+/// Opens the writing on one big sheet of paper. True when the action button was pressed.
+Future<bool> openFullPage(
+  BuildContext context, {
+  required MarkedController controller,
+  required String title,
+  required String action,
+  ValueListenable<String>? status,
+  Future<bool> Function()? onAction,
+  bool askBeforeClosing = false,
+}) async {
+  final start = controller.text;
+  final theme = ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6B2D1A)));
+  final done = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute<bool>(
+      fullscreenDialog: true,
+      builder: (_) => Theme(
+        data: theme,
+        child: Builder(
+          builder: (ctx) => PopScope(
+            canPop: !askBeforeClosing,
+            onPopInvokedWithResult: (didPop, _) async {
+              if (didPop) return;
+              stopSpeaking();
+              if (controller.text == start || await confirm(ctx, 'Close without saving your changes?')) {
+                if (ctx.mounted) Navigator.pop(ctx, false);
+              }
+            },
+            child: Scaffold(
+              backgroundColor: const Color(0xFFE4DED3),
+              appBar: AppBar(
+                backgroundColor: const Color(0xFFF6F1E7),
+                title: Text(title, overflow: TextOverflow.ellipsis),
+                actions: [
+                  IconButton(
+                    tooltip: 'Full screen',
+                    icon: const Icon(Icons.fullscreen),
+                    onPressed: () => setBrowserFullScreen(web.document.fullscreenElement == null),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: FilledButton(
+                      onPressed: () async {
+                        stopSpeaking();
+                        if ((onAction == null || await onAction()) && ctx.mounted) Navigator.pop(ctx, true);
+                      },
+                      child: Text(action),
+                    ),
+                  ),
+                ],
+              ),
+              body: Column(children: [
+                Expanded(child: Writer(controller: controller, label: 'Start writing here…', page: true)),
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Wrap(spacing: 20, children: [
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (_, v, __) => Text('${RegExp(r'\S+').allMatches(plainMarks(v.text)).length} words'),
+                    ),
+                    if (status != null) ValueListenableBuilder<String>(valueListenable: status, builder: (_, v, __) => Text(v)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  return done == true;
+}
+
 // ---------------------------------------------------------------- Writing box
 
 class Writer extends StatefulWidget {
   final MarkedController controller;
   final String label;
   final int lines;
-  const Writer({super.key, required this.controller, required this.label, this.lines = 4});
+  final bool page; // true: one big sheet of paper instead of a box
+  final VoidCallback? onFullPage;
+  const Writer({super.key, required this.controller, required this.label, this.lines = 4, this.page = false, this.onFullPage});
   @override
   State<Writer> createState() => _WriterState();
 }
@@ -218,11 +312,8 @@ class _WriterState extends State<Writer> {
     final cs = Theme.of(context).colorScheme;
     final c = widget.controller;
     Widget tool(IconData icon, String label, VoidCallback? onPressed) => TextButton.icon(onPressed: onPressed, icon: Icon(icon, size: 18), label: Text(label));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Counts as part of the text box, so pressing a tool keeps the selected words.
-        TextFieldTapRegion(
+    // Counts as part of the text box, so pressing a tool keeps the selected words.
+    final tools = TextFieldTapRegion(
           child: Wrap(spacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
             FilledButton.tonalIcon(
               style: _listening ? FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError) : null,
@@ -248,8 +339,60 @@ class _WriterState extends State<Writer> {
               builder: (_, v, __) => tool(Icons.undo, 'Undo', v.canUndo ? _undo.undo : null),
             ),
             tool(Icons.backspace_outlined, 'Erase', _erase),
+            if (widget.onFullPage != null)
+              tool(Icons.open_in_full, 'Full page', () {
+                stopSpeaking();
+                widget.onFullPage!();
+              }),
           ]),
+        );
+    final ghost = Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: cs.surfaceContainerHighest.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(8)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.mic, size: 18, color: cs.error),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            _ghost.isEmpty ? 'Listening… speak now.' : '$_ghost…',
+            style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic, color: cs.onSurfaceVariant.withValues(alpha: 0.75)),
+          ),
         ),
+      ]),
+    );
+    if (widget.page) {
+      final narrow = MediaQuery.sizeOf(context).width < 600;
+      return Column(children: [
+        Container(width: double.infinity, color: const Color(0xFFF6F1E7), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: Center(child: tools)),
+        Expanded(
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 820),
+              margin: EdgeInsets.fromLTRB(narrow ? 8 : 24, 14, narrow ? 8 : 24, 0),
+              padding: EdgeInsets.symmetric(horizontal: narrow ? 20 : 72, vertical: narrow ? 16 : 44),
+              decoration: const BoxDecoration(color: Color(0xFFFDFAF2), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 14, offset: Offset(0, 4))]),
+              child: TextField(
+                controller: c,
+                undoController: _undo,
+                autofocus: true,
+                expands: true,
+                maxLines: null,
+                textAlignVertical: TextAlignVertical.top,
+                style: GoogleFonts.ebGaramond(fontSize: 21, height: 1.6, color: const Color(0xFF2B241B)),
+                decoration: InputDecoration.collapsed(hintText: widget.label),
+              ),
+            ),
+          ),
+        ),
+        if (_listening) ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820), child: ghost),
+      ]);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        tools,
         const SizedBox(height: 6),
         TextField(
           key: PageStorageKey('box ${widget.label}'), // own key, or it clashes with the card's saved open/closed state
@@ -259,23 +402,7 @@ class _WriterState extends State<Writer> {
           maxLines: widget.lines + 10,
           decoration: InputDecoration(labelText: widget.label, border: const OutlineInputBorder(), alignLabelWithHint: true),
         ),
-        if (_listening)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(color: cs.surfaceContainerHighest.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(8)),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.mic, size: 18, color: cs.error),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _ghost.isEmpty ? 'Listening… speak now.' : '$_ghost…',
-                  style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic, color: cs.onSurfaceVariant.withValues(alpha: 0.75)),
-                ),
-              ),
-            ]),
-          ),
+        if (_listening) ghost,
       ]),
     );
   }
