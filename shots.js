@@ -1,12 +1,9 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1200, height: 900 } });
-  const p = await ctx.newPage(); p.setDefaultTimeout(8000);
-  p.on('pageerror', e => console.log('PAGEERROR', e.message));
-  p.on('console', m => /OTHER/.test(m.text()) && console.log(m.text()));
+  let p;
   const btn = n => p.getByRole('button', { name: n });
-  const open = async (q='') => { await p.goto('http://localhost:8099/'+q); await p.waitForTimeout(7000); await p.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click()); await p.waitForTimeout(1000); };
+  const open = async (q='') => { const ctx = await b.newContext({ viewport: { width: 1200, height: 1500 } }); p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => console.log('PAGEERROR', e.message)); p.on('console', m => /OTHER/.test(m.text()) && console.log(m.text())); await p.goto('http://localhost:8099/'+q); await p.waitForTimeout(7000); await p.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click()); await p.waitForTimeout(1000); };
   const step = async (n, f) => { try { await f(); console.log('OK', n); } catch (e) { console.log('STEP FAILED', n, e.message.slice(0,300)); } await p.waitForTimeout(800); await p.screenshot({ path: `shots/${n}.png` }); };
   const db = async () => { const r = await fetch('http://localhost:8080/v1/projects/demo-test/databases/(default)/documents/autobiography', { headers: { Authorization: 'Bearer owner' } }); return JSON.stringify(((await r.json()).documents||[]).map(d => d.fields)); };
   const box = n => p.getByRole('textbox', { name: n }).first();
@@ -16,7 +13,7 @@ const { chromium } = require('playwright');
   await step('2-autosave', async () => { await btn(/Will this stay/).first().click(); await p.waitForTimeout(900); await type(/My story/, 'My story text'); await p.waitForTimeout(2500); console.log('DB1', await db()); });
   await step('3-draft', async () => { await type(/Today/, 'half written note'); await p.waitForTimeout(2500); console.log('DB2', await db()); });
   await open();
-  await step('4-after-reload', async () => { await btn(/Will this stay/).first().click(); await p.waitForTimeout(1000); await p.mouse.move(600,600); await p.mouse.wheel(0,300); });
+  await step('4-after-reload', async () => { await btn(/Will this stay/).first().click(); await p.waitForTimeout(1000); });
   await step('5-note', async () => { await btn("Add today's note").click(); await p.waitForTimeout(2500); console.log('DB3', await db()); });
   await step('6-empty', async () => { await btn('Erase').first().click(); await p.waitForTimeout(600); await btn('Yes').click(); await p.waitForTimeout(2500); console.log('DB4', await db()); });
   await open();
