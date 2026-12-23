@@ -11,8 +11,10 @@ import 'package:web/web.dart' as web;
 
 import 'admin.dart';
 import 'data.dart';
+import 'marks.dart';
 import 'store.dart';
 import 'ui.dart';
+import 'writer.dart';
 
 CollectionReference<Map<String, dynamic>> get _col => FirebaseFirestore.instance.collection('autobiography');
 
@@ -56,13 +58,12 @@ class _Book {
   Map<String, dynamic> meta = {};
   List<_Entry> heads = [], entries = [];
 
-  _Book(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
-    for (final d in docs) {
-      final m = d.data();
-      if (d.id == 'meta') {
+  _Book(Map<String, Map<String, dynamic>> docs) {
+    for (final MapEntry(key: id, value: m) in docs.entries) {
+      if (id == 'meta') {
         meta = m;
       } else {
-        (m['type'] == 'heading' ? heads : entries).add(_Entry(d.id, m));
+        (m['type'] == 'heading' ? heads : entries).add(_Entry(id, m));
       }
     }
     heads.sort((a, b) => a.order.compareTo(b.order));
@@ -101,7 +102,7 @@ class _Book {
       }
     }
     if (str(meta, 'epilogue', '').isNotEmpty) b.writeln('\nEPILOGUE\n${str(meta, 'epilogue', '')}');
-    return b.toString();
+    return plainMarks(b.toString());
   }
 }
 
@@ -123,7 +124,9 @@ Future<bool> _run(BuildContext context, Future<void> Function() job) async {
 }
 
 class AutobiographyPage extends StatefulWidget {
-  const AutobiographyPage({super.key});
+  /// Sample data for looking at the page without the database.
+  final Map<String, Map<String, dynamic>>? sample;
+  const AutobiographyPage({super.key, this.sample});
   @override
   State<AutobiographyPage> createState() => _AutobiographyPageState();
 }
@@ -133,13 +136,13 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   final Stream<User?>? _auth = fbReady ? FirebaseAuth.instance.authStateChanges() : null;
   Stream<QS>? _docs;
   // One controller per text box: typed text survives when the database refreshes the page.
-  final _text = <String, TextEditingController>{};
+  final _text = <String, MarkedController>{};
   final _pages = PageController();
   bool _reading = false, _byDate = false;
   int _page = 0;
   String _newHead = '', _newArea = _areas.first;
 
-  TextEditingController _c(String key, [String start = '']) => _text.putIfAbsent(key, () => TextEditingController(text: start));
+  MarkedController _c(String key, [String start = '']) => _text.putIfAbsent(key, () => MarkedController(text: start));
 
   @override
   void dispose() {
@@ -154,48 +157,51 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Autobiography')),
-      body: !fbReady
-          ? const Center(child: Text('The database is not available right now.'))
-          : StreamBuilder<User?>(
-              stream: _auth,
-              builder: (context, auth) {
-                if (!isAdmin(auth.data)) return _locked();
-                return StreamBuilder<QS>(
-                  stream: _docs ??= _col.snapshots(),
-                  builder: (context, snap) {
-                    if (snap.hasError) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text('Could not open the book. Check that the new Firestore rules are published.'),
-                        ),
-                      );
-                    }
-                    if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                    final book = _Book(snap.data!.docs);
-                    return Column(children: [
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('Write'), icon: Icon(Icons.edit)),
-                            ButtonSegment(value: true, label: Text('Read my book'), icon: Icon(Icons.menu_book)),
-                          ],
-                          selected: {_reading},
-                          onSelectionChanged: (v) => setState(() {
-                            _reading = v.first;
-                            _page = 0;
-                          }),
-                        ),
-                      ),
-                      Expanded(child: _reading ? _read(book) : _write(book)),
-                    ]);
+      body: widget.sample != null
+          ? _content(_Book(widget.sample!))
+          : !fbReady
+              ? const Center(child: Text('The database is not available right now.'))
+              : StreamBuilder<User?>(
+                  stream: _auth,
+                  builder: (context, auth) {
+                    if (!isAdmin(auth.data)) return _locked();
+                    return StreamBuilder<QS>(
+                      stream: _docs ??= _col.snapshots(),
+                      builder: (context, snap) {
+                        if (snap.hasError) {
+                          return const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text('Could not open the book. Check your internet and that the Firestore rules are published.'),
+                            ),
+                          );
+                        }
+                        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                        return _content(_Book({for (final d in snap.data!.docs) d.id: d.data()}));
+                      },
+                    );
                   },
-                );
-              },
-            ),
+                ),
     );
   }
+
+  Widget _content(_Book book) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Write'), icon: Icon(Icons.edit)),
+              ButtonSegment(value: true, label: Text('Read my book'), icon: Icon(Icons.menu_book)),
+            ],
+            selected: {_reading},
+            onSelectionChanged: (v) => setState(() {
+              _reading = v.first;
+              _page = 0;
+            }),
+          ),
+        ),
+        Expanded(child: _reading ? _read(book) : _write(book)),
+      ]);
 
   Widget _locked() => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -209,15 +215,66 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   // ---------------------------------------------------------------- Write
 
-  Widget _field(TextEditingController c, String label, {int lines = 1}) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: TextField(
-          controller: c,
-          minLines: lines,
-          maxLines: lines == 1 ? 1 : lines + 8,
-          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), alignLabelWithHint: true),
-        ),
-      );
+  Widget _field(MarkedController c, String label, {int lines = 1}) => lines > 1
+      ? Writer(controller: c, label: label, lines: lines)
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: TextField(controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
+        );
+
+  /// Opens a writing box in a window. Returns true when the text was saved.
+  Future<bool> _editText(String title, String start, Future<void> Function(String) save) async {
+    final c = MarkedController(text: start);
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false, // a tap outside must not lose the writing
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(width: 620, child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.only(top: 6), child: Writer(controller: c, label: 'Your writing', lines: 6)))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              if (await _run(ctx, () => save(c.text.trim())) && ctx.mounted) Navigator.pop(ctx, true);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true && mounted) snack(context, 'Saved.');
+    return saved == true;
+  }
+
+  void _editStory(_Entry e) {
+    final draft = _c('a${e.id}', e.answer);
+    _editText(e.title, draft.text, (t) async {
+      await _col.doc(e.id).update({'answer': t});
+      draft.text = t;
+    });
+  }
+
+  void _editMeta(String key, String title, String saved) {
+    final draft = _c(key, saved);
+    _editText(title, draft.text, (t) async {
+      await _col.doc('meta').set({key: t}, SetOptions(merge: true));
+      draft.text = t;
+    });
+  }
+
+  void _editNote(String entryId, Map<String, dynamic> note) {
+    _editText('Note of ${_date(numOf(note, 't', 0).toInt())}', str(note, 'text', ''), (t) async {
+      if (t.isEmpty) throw 'The note is empty. Use the bin button to delete it.';
+      final ref = _col.doc(entryId);
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final notes = [for (final n in ((await tx.get(ref)).data()?['notes'] as List? ?? const [])) Map<String, dynamic>.from(n as Map)];
+        for (final n in notes) {
+          if (n['t'] == note['t']) n['text'] = t;
+        }
+        tx.update(ref, {'notes': notes});
+      });
+    });
+  }
 
   Widget _headPicker(_Book book, String value, void Function(String) pick) => DropdownButton<String>(
         isExpanded: true,
@@ -427,8 +484,10 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(_date(numOf(n, 't', 0).toInt())),
-              subtitle: Text(str(n, 'text', '')),
-              trailing: IconButton(
+              subtitle: MarkedText(str(n, 'text', ''), style: DefaultTextStyle.of(context).style.copyWith(fontSize: 15), accent: Theme.of(context).colorScheme.tertiary),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(tooltip: 'Edit note', icon: const Icon(Icons.edit_outlined), onPressed: () => _editNote(e.id, n)),
+                IconButton(
                 tooltip: 'Delete note',
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {
@@ -438,7 +497,8 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
                         }));
                   }
                 },
-              ),
+                ),
+              ]),
             ),
           Wrap(spacing: 8, children: [
             TextButton(onPressed: () => _rename(e), child: const Text('Change question')),
@@ -470,36 +530,44 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   Widget _label(String text) => Text(text.toUpperCase(), textAlign: TextAlign.center, style: _serif(14, color: _leather).copyWith(letterSpacing: 2));
 
-  Widget _para(String text) => Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(text, style: _serif(19)));
+  Widget _para(String text, {VoidCallback? onEdit}) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          MarkedText(text, style: _serif(19), accent: _leather),
+          if (onEdit != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(tooltip: 'Edit', iconSize: 18, color: _leather, icon: const Icon(Icons.edit_outlined), onPressed: onEdit),
+            ),
+        ]),
+      );
 
   void _turn(int n) => _pages.animateToPage(n, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic);
 
   Widget _read(_Book book) {
     final preface = str(book.meta, 'preface', ''), epilogue = str(book.meta, 'epilogue', '');
     final chapters = <List<Widget>>[];
-    final ids = <String>[];
     if (_byDate) {
       final all = [
         for (final e in book.entries)
-          for (final n in e.notes) (numOf(n, 't', 0).toInt(), e.title, str(n, 'text', ''))
+          for (final n in e.notes) (numOf(n, 't', 0).toInt(), e, n)
       ]..sort((a, b) => a.$1.compareTo(b.$1));
       for (final n in all) {
-        chapters.add([_label('Diary'), _heading(_date(n.$1)), _label(n.$2), const SizedBox(height: 20), _para(n.$3)]);
+        chapters.add([_label('Diary'), _heading(_date(n.$1)), _label(n.$2.title), const SizedBox(height: 20), _para(str(n.$3, 'text', ''), onEdit: () => _editNote(n.$2.id, n.$3))]);
       }
     } else {
       var number = 0;
       for (final g in book.groups) {
         for (final e in g.items) {
-          ids.add(e.id);
           chapters.add([
             _label(g.title),
             const SizedBox(height: 8),
             _label('Chapter ${++number}'),
             _heading(e.title),
-            _para(e.answer.isEmpty ? 'Not written yet.' : e.answer),
+            _para(e.answer.isEmpty ? 'Not written yet.' : e.answer, onEdit: () => _editStory(e)),
             for (final n in e.notes) ...[
               Text(_date(numOf(n, 't', 0).toInt()), style: _serif(17, style: FontStyle.italic, color: _leather)),
-              _para(str(n, 'text', '')),
+              _para(str(n, 'text', ''), onEdit: () => _editNote(e.id, n)),
             ],
           ]);
         }
@@ -538,10 +606,10 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
         const SizedBox(height: 60),
         _heading(book.author, size: 24),
       ],
-      if (preface.isNotEmpty) [_heading('Preface'), _para(preface)],
+      if (preface.isNotEmpty) [_heading('Preface'), _para(preface, onEdit: () => _editMeta('preface', 'Preface', preface))],
       contents,
       ...chapters,
-      if (epilogue.isNotEmpty) [_heading('Epilogue'), _para(epilogue)],
+      if (epilogue.isNotEmpty) [_heading('Epilogue'), _para(epilogue, onEdit: () => _editMeta('epilogue', 'Epilogue', epilogue))],
     ];
     final shown = _page.clamp(0, pages.length - 1);
 
