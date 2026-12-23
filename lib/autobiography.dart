@@ -7,6 +7,7 @@ import 'dart:js_interop';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:web/web.dart' as web;
 
@@ -138,8 +139,11 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   Stream<QS>? _docs;
   // One controller per text box: typed text survives when the database refreshes the page.
   final _text = <String, MarkedController>{};
-  final _pages = PageController();
-  bool _reading = false, _byDate = false;
+  bool _reading = false, _byDate = false, _full = false;
+  // Esc leaves the browser's full screen, so the page follows.
+  late final JSFunction _onFullChange = ((web.Event _) {
+    if (mounted && _full && web.document.fullscreenElement == null) setState(() => _full = false);
+  }).toJS;
   int _page = 0;
   String _newHead = '', _newArea = _areas.first;
 
@@ -208,7 +212,19 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
       _auto(key, str(meta, key, ''), (t) => _col.doc('meta').set({key: t}, SetOptions(merge: true)));
 
   @override
+  void initState() {
+    super.initState();
+    web.document.addEventListener('fullscreenchange', _onFullChange);
+  }
+
+  void _setFull(bool on) {
+    setBrowserFullScreen(on);
+    setState(() => _full = on);
+  }
+
+  @override
   void dispose() {
+    if (_full) setBrowserFullScreen(false);
     for (final k in _jobs.keys.toList()) {
       _flush(k); // leaving the page: save what is still waiting
     }
@@ -216,14 +232,14 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
     for (final c in _text.values) {
       c.dispose();
     }
-    _pages.dispose();
+    web.document.removeEventListener('fullscreenchange', _onFullChange);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Autobiography')),
+      appBar: _full ? null : AppBar(title: const Text('Autobiography')),
       body: widget.sample != null
           ? _content(_Book(widget.sample!))
           : !fbReady
@@ -253,7 +269,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   }
 
   Widget _content(_Book book) => Column(children: [
-        Padding(
+        if (!_full) Padding(
           padding: const EdgeInsets.all(12),
           child: SegmentedButton<bool>(
             segments: const [
@@ -287,55 +303,55 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   // ---------------------------------------------------------------- Write
 
-  Widget _field(MarkedController c, String label, {int lines = 1}) => lines > 1
-      ? Writer(controller: c, label: label, lines: lines)
+  Widget _field(MarkedController c, String label, {int lines = 1, VoidCallback? onFullPage}) => lines > 1
+      ? Writer(controller: c, label: label, lines: lines, onFullPage: onFullPage)
       : Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: TextField(key: PageStorageKey('box $label'), controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
         );
 
-  /// Opens a writing box in a window. Returns true when the text was saved.
-  Future<bool> _editText(String title, String start, Future<void> Function(String) save) async {
-    final c = MarkedController(text: start);
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false, // a tap outside must not lose the writing
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(width: 620, child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.only(top: 6), child: Writer(controller: c, label: 'Your writing', lines: 6)))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              if (await _run(ctx, () => save(c.text.trim())) && ctx.mounted) Navigator.pop(ctx, true);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (saved == true && mounted) snack(context, 'Saved.');
-    return saved == true;
+  /// Full page writing for a text that saves itself.
+  Future<void> _openShared(String key, String title, MarkedController c, Future<void> Function(String) save) async {
+    final before = c.text;
+    await openFullPage(context, controller: c, title: title, action: 'Done', status: _status);
+    if (!mounted) return;
+    if (c.text.trim().isNotEmpty || before.trim().isEmpty) {
+      await _flush(key);
+    } else if (await confirm(context, 'This page is empty now. Remove your earlier writing?') && mounted) {
+      await _run(context, () => save(''));
+    } else {
+      c.text = before;
+    }
   }
 
-  void _editStory(_Entry e) {
-    final draft = _story(e);
-    _editText(e.title, draft.text, (t) async {
-      await _col.doc(e.id).update({'answer': t});
-      draft.text = t;
-    });
+  void _editStory(_Entry e) => _openShared('a${e.id}', e.title, _story(e), (t) => _col.doc(e.id).update({'answer': t}));
+
+  void _editMeta(String key, String title, String saved) =>
+      _openShared(key, title, _metaText(key, {key: saved}), (t) => _col.doc('meta').set({key: t}, SetOptions(merge: true)));
+
+  Future<bool> _addNote(_Entry e) async {
+    stopSpeaking();
+    final note = _draft(e);
+    final t = note.text.trim();
+    if (t.isEmpty) return false;
+    _cancel('n${e.id}');
+    final ok = await _run(context, () => _col.doc(e.id).update({
+          'draft': '',
+          'notes': FieldValue.arrayUnion([
+            {'t': _now(), 'text': t}
+          ])
+        }));
+    if (ok) note.clear();
+    return ok;
   }
 
-  void _editMeta(String key, String title, String saved) {
-    final draft = _metaText(key, {key: saved});
-    _editText(title, draft.text, (t) async {
-      await _col.doc('meta').set({key: t}, SetOptions(merge: true));
-      draft.text = t;
-    });
-  }
+  /// Closing keeps the words as a draft; the button adds them as today's note.
+  void _writeNote(_Entry e) =>
+      openFullPage(context, controller: _draft(e), title: "Today's note: ${e.title}", action: 'Add note', status: _status, onAction: () => _addNote(e));
 
   void _editNote(String entryId, Map<String, dynamic> note) {
-    _editText('Note of ${_date(numOf(note, 't', 0).toInt())}', str(note, 'text', ''), (t) async {
+    final c = MarkedController(text: str(note, 'text', ''));
+    Future<void> save(String t) async {
       if (t.isEmpty) throw 'The note is empty. Use the bin button to delete it.';
       final ref = _col.doc(entryId);
       await FirebaseFirestore.instance.runTransaction((tx) async {
@@ -345,7 +361,16 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
         }
         tx.update(ref, {'notes': notes});
       });
-    });
+    }
+
+    openFullPage(
+      context,
+      controller: c,
+      title: 'Note of ${_date(numOf(note, 't', 0).toInt())}',
+      action: 'Save',
+      askBeforeClosing: true,
+      onAction: () => _run(context, () => save(c.text.trim())),
+    );
   }
 
   Widget _headPicker(_Book book, String value, void Function(String) pick) => DropdownButton<String>(
@@ -397,10 +422,11 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               children: [
                 _field(_metaText('title', book.meta), 'Book title'),
                 _field(_metaText('author', book.meta), 'Author name'),
-                _field(_metaText('preface', book.meta), 'Preface: why I am writing this', lines: 4),
-                _field(_metaText('epilogue', book.meta), 'Epilogue: where I am now', lines: 3),
+                _field(_metaText('preface', book.meta), 'Preface: why I am writing this', lines: 4, onFullPage: () => _editMeta('preface', 'Preface', str(book.meta, 'preface', ''))),
+                _field(_metaText('epilogue', book.meta), 'Epilogue: where I am now', lines: 3, onFullPage: () => _editMeta('epilogue', 'Epilogue', str(book.meta, 'epilogue', ''))),
                 FilledButton(
                   onPressed: () async {
+                    stopSpeaking();
                     for (final k in ['title', 'author', 'preface', 'epilogue']) {
                       _cancel(k);
                     }
@@ -532,9 +558,10 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
         children: [
           _headPicker(book, e.head, (v) => _run(context, () => _col.doc(e.id).update({'head': v}))),
           const SizedBox(height: 8),
-          _field(story, 'My story: the challenge and how I plan to face it', lines: 4),
+          _field(story, 'My story: the challenge and how I plan to face it', lines: 4, onFullPage: () => _editStory(e)),
           FilledButton(
             onPressed: () async {
+              stopSpeaking();
               _cancel('a${e.id}');
               final ok = await _run(context, () => _col.doc(e.id).update({'answer': story.text.trim()}));
               if (ok && mounted) {
@@ -545,20 +572,9 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
             child: const Text('Save my story'),
           ),
           const SizedBox(height: 16),
-          _field(note, 'Today: what did I do? What was hard? What next?', lines: 3),
+          _field(note, 'Today: what did I do? What was hard? What next?', lines: 3, onFullPage: () => _writeNote(e)),
           FilledButton.tonal(
-            onPressed: () async {
-              final t = note.text.trim();
-              if (t.isEmpty) return;
-              _cancel('n${e.id}');
-              final ok = await _run(context, () => _col.doc(e.id).update({
-                    'draft': '',
-                    'notes': FieldValue.arrayUnion([
-                      {'t': _now(), 'text': t}
-                    ])
-                  }));
-              if (ok) note.clear();
-            },
+            onPressed: () => _addNote(e),
             child: const Text("Add today's note"),
           ),
           for (final n in e.notes)
@@ -625,29 +641,155 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
         ]),
       );
 
-  Widget _cover(_Book book) => Container(
-        margin: const EdgeInsets.fromLTRB(10, 20, 20, 20),
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(border: Border.all(color: _gold, width: 2)),
-        child: Container(
-          decoration: BoxDecoration(border: Border.all(color: _gold)),
-          alignment: Alignment.center,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(children: [
-              Text(book.title, textAlign: TextAlign.center, style: _serif(48, weight: FontWeight.w700, color: _gold).copyWith(height: 1.15)),
-              const SizedBox(height: 20),
-              Container(width: 90, height: 2, color: _gold),
-              const SizedBox(height: 20),
-              Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(14, color: _gold).copyWith(letterSpacing: 3)),
-              const SizedBox(height: 70),
-              Text(book.author, textAlign: TextAlign.center, style: _serif(24, color: _gold)),
+  // ---- The look of the book
+
+  static const _ratio = 0.68; // width : height of a traditional book page
+
+  Widget _diamond([double size = 8]) => Transform.rotate(angle: 0.785398, child: Container(width: size, height: size, color: _gold));
+
+  /// The cut edges of the pages below.
+  Widget _pageEdges({bool flat = false}) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: flat ? const Alignment(-1, -0.4) : const Alignment(-0.4, -1),
+            tileMode: TileMode.repeated,
+            colors: const [Color(0xFFF7EFDC), Color(0xFFCDBF9F), Color(0xFFF7EFDC)],
+          ),
+        ),
+        child: const SizedBox.expand(),
+      );
+
+  /// The closed book: spine, hard cover, and the pages showing at the side and bottom.
+  Widget _cover(_Book book, double w, double h) {
+    const dark = Color(0xFF4A1C0F);
+    Widget band() => Container(height: 3, margin: const EdgeInsets.symmetric(vertical: 3), color: _gold);
+    return SizedBox(
+      width: w,
+      height: h,
+      child: Stack(children: [
+        Positioned.fill(
+          left: 6,
+          top: 8,
+          child: Container(
+            decoration: const BoxDecoration(
+              color: dark,
+              borderRadius: BorderRadius.all(Radius.circular(5)),
+              boxShadow: [BoxShadow(color: Colors.black45, blurRadius: 30, offset: Offset(10, 16))],
+            ),
+          ),
+        ),
+        Positioned(right: 4, top: 12, bottom: 5, width: 14, child: _pageEdges()),
+        Positioned(left: 14, right: 4, bottom: 5, height: 14, child: _pageEdges()),
+        Positioned(
+          left: 0,
+          top: 0,
+          right: 13,
+          bottom: 14,
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: const BoxDecoration(
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(7), right: Radius.circular(4)),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF82391F), _leather, Color(0xFF56210F)]),
+            ),
+            child: Row(children: [
+              Container(
+                width: 30,
+                decoration: const BoxDecoration(gradient: LinearGradient(colors: [dark, Color(0xFF8A4227), dark])),
+                child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  for (var i = 0; i < 4; i++) Column(children: [band(), band()]),
+                ]),
+              ),
+              Container(width: 7, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.black45, Colors.black12, Colors.white12]))),
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(16, 22, 20, 22),
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(border: Border.all(color: _gold, width: 2.5)),
+                  child: Container(
+                    decoration: BoxDecoration(border: Border.all(color: _gold)),
+                    child: Stack(children: [
+                      for (final corner in const [Alignment.topLeft, Alignment.topRight, Alignment.bottomLeft, Alignment.bottomRight])
+                        Align(alignment: corner, child: Padding(padding: const EdgeInsets.all(10), child: _diamond(9))),
+                      Center(
+                        child: SingleChildScrollView(
+                          primary: false,
+                          padding: const EdgeInsets.all(24),
+                          child: Column(children: [
+                            Text(book.title, textAlign: TextAlign.center, style: _serif(w * 0.105, weight: FontWeight.w700, color: _gold).copyWith(height: 1.15)),
+                            const SizedBox(height: 22),
+                            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              Container(width: 46, height: 1.5, color: _gold),
+                              Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: _diamond()),
+                              Container(width: 46, height: 1.5, color: _gold),
+                            ]),
+                            const SizedBox(height: 20),
+                            Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(13, color: _gold).copyWith(letterSpacing: 3)),
+                            SizedBox(height: h * 0.16),
+                            Text(book.author, textAlign: TextAlign.center, style: _serif(w * 0.052, color: _gold)),
+                          ]),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
             ]),
           ),
         ),
+      ]),
+    );
+  }
+
+  /// One sheet of paper. [left] tells on which side of the fold it lies.
+  Widget _sheet(_Book book, List<Widget>? content, int number, double w, double h, {required bool left}) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: _paper,
+          gradient: LinearGradient(
+            begin: left ? Alignment.centerRight : Alignment.centerLeft,
+            end: left ? Alignment.centerLeft : Alignment.centerRight,
+            colors: const [Color(0xFFD3C5A6), Color(0xFFF1E9D6), _paper, _paper],
+            stops: const [0, 0.05, 0.14, 1],
+          ),
+        ),
+        padding: EdgeInsets.fromLTRB(w * (left ? 0.08 : 0.1), 18, w * (left ? 0.1 : 0.08), 12),
+        child: content == null
+            ? null
+            : Column(children: [
+                Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _serif(13, style: FontStyle.italic, color: _leather)),
+                Container(height: 0.7, margin: const EdgeInsets.only(top: 3, bottom: 6), color: const Color(0x556B2D1A)),
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: ValueKey('page $number'),
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: content),
+                  ),
+                ),
+                Text('— $number —', style: _serif(14, color: _leather)),
+              ]),
       );
 
-  void _turn(int n) => _pages.animateToPage(n, duration: const Duration(milliseconds: 450), curve: Curves.easeInOutCubic);
+  /// The open book: one page, or two facing pages when there is room.
+  Widget _openBook(_Book book, List<List<Widget>> pages, int first, double w, double h, {required bool two}) => Container(
+        padding: const EdgeInsets.all(9),
+        decoration: const BoxDecoration(
+          color: _leather,
+          borderRadius: BorderRadius.all(Radius.circular(7)),
+          boxShadow: [BoxShadow(color: Colors.black45, blurRadius: 30, offset: Offset(0, 14))],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (two) SizedBox(width: 7, height: h, child: _pageEdges()),
+          if (two) _sheet(book, pages[first], first + 1, w, h, left: true),
+          if (two) _sheet(book, first + 1 < pages.length ? pages[first + 1] : null, first + 2, w, h, left: false),
+          if (!two) _sheet(book, pages[first], first + 1, w, h, left: false),
+          SizedBox(width: 7, height: h, child: _pageEdges()),
+        ]),
+      );
+
+  void _turn(int n) => setState(() => _page = n < 0 ? 0 : n);
 
   Widget _read(_Book book) {
     final preface = str(book.meta, 'preface', ''), epilogue = str(book.meta, 'epilogue', '');
@@ -674,6 +816,12 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               Text(_date(numOf(n, 't', 0).toInt()), style: _serif(17, style: FontStyle.italic, color: _leather)),
               _para(str(n, 'text', ''), onEdit: () => _editNote(e.id, n)),
             ],
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: _leather),
+              onPressed: () => _writeNote(e),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text("Write today's note"),
+            ),
           ]);
         }
       }
@@ -712,59 +860,90 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
     ];
     final shown = _page.clamp(0, pages.length - 1);
 
-    return Column(children: [
-      Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        FilterChip(
-          label: const Text('Read by date, like a diary'),
-          selected: _byDate,
-          onSelected: (v) {
-            setState(() {
-              _byDate = v;
-              _page = 0;
-            });
-            if (_pages.hasClients) _pages.jumpToPage(0);
-          },
-        ),
-        TextButton.icon(onPressed: () => _download(book.asText()), icon: const Icon(Icons.download), label: const Text('Download')),
-      ]),
-      Expanded(
-        child: PageView.builder(
-          controller: _pages,
-          itemCount: pages.length,
-          onPageChanged: (i) => setState(() => _page = i),
-          itemBuilder: (context, i) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680, maxHeight: 900),
-              child: Container(
-                margin: const EdgeInsets.all(12),
-                decoration: const BoxDecoration(
-                  color: _leather,
-                  borderRadius: BorderRadius.all(Radius.circular(10)),
-                  boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 10))],
-                ),
-                padding: const EdgeInsets.only(left: 10),
-                child: Container(
-                  color: i == 0 ? _leather : _paper,
-                  width: double.infinity,
-                  height: double.infinity,
-                  child: i == 0 ? _cover(book) : SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 36),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[i]),
+    return LayoutBuilder(builder: (context, area) {
+      final two = area.maxWidth >= 900;
+      final first = !two || shown == 0 ? shown : (shown.isOdd ? shown : shown - 1); // left page of the open pair
+      final last = two && first > 0 ? (first + 1).clamp(0, pages.length - 1) : first;
+      final next = two && first > 0 ? first + 2 : first + 1;
+      final back = two && first > 1 ? first - 2 : first - 1;
+      final canNext = next < pages.length, canBack = first > 0;
+
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => canNext ? _turn(next) : null,
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => canBack ? _turn(back) : null,
+        },
+        child: Focus(
+          autofocus: true,
+          child: ColoredBox(
+            color: _full ? const Color(0xFFE4DED3) : Colors.transparent,
+            child: Column(children: [
+              if (!_full)
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.center, children: [
+                  FilterChip(
+                    label: const Text('Read by date, like a diary'),
+                    selected: _byDate,
+                    onSelected: (v) => setState(() {
+                      _byDate = v;
+                      _page = 0;
+                    }),
                   ),
-                ),
+                  TextButton.icon(onPressed: () => _download(book.asText()), icon: const Icon(Icons.download), label: const Text('Download')),
+                  TextButton.icon(onPressed: () => _setFull(true), icon: const Icon(Icons.fullscreen), label: const Text('Full screen')),
+                ]),
+              Expanded(
+                child: LayoutBuilder(builder: (context, box) {
+                  final across = two ? 2 : 1;
+                  // As tall as the space allows, never too small to read, never wider than the screen.
+                  final byWidth = (box.maxWidth - 24 - 9 * 2 - 14) / across / _ratio;
+                  final h = [(box.maxHeight - 50).clamp(560.0, 1000.0), byWidth].reduce((a, b) => a < b ? a : b);
+                  final w = h * _ratio;
+                  return GestureDetector(
+                    onHorizontalDragEnd: (d) {
+                      final v = d.primaryVelocity ?? 0;
+                      if (v < -150 && canNext) _turn(next);
+                      if (v > 150 && canBack) _turn(back);
+                    },
+                    child: Center(
+                      child: SingleChildScrollView(
+                        primary: false,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 420),
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: SlideTransition(position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(a), child: child),
+                          ),
+                          child: KeyedSubtree(
+                            key: ValueKey('$_byDate $two $first'),
+                            child: Center(
+                              child: first == 0
+                                  ? GestureDetector(onTap: canNext ? () => _turn(1) : null, child: _cover(book, w, h))
+                                  : _openBook(book, pages, first, w, h, two: two),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.all(4),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left), onPressed: canBack ? () => _turn(back) : null),
+                  Text(
+                    first == 0 ? 'Cover' : (last > first ? 'Pages ${first + 1}–${last + 1} of ${pages.length}' : 'Page ${first + 1} of ${pages.length}'),
+                    style: _full ? const TextStyle(color: _ink) : null,
+                  ),
+                  IconButton(tooltip: 'Next page', icon: const Icon(Icons.chevron_right), onPressed: canNext ? () => _turn(next) : null),
+                  if (_full) TextButton.icon(onPressed: () => _setFull(false), icon: const Icon(Icons.fullscreen_exit), label: const Text('Exit full screen')),
+                ]),
+              ),
+            ]),
           ),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.all(8),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconButton(tooltip: 'Previous page', icon: const Icon(Icons.chevron_left), onPressed: shown == 0 ? null : () => _turn(shown - 1)),
-          Text('Page ${shown + 1} of ${pages.length}'),
-          IconButton(tooltip: 'Next page', icon: const Icon(Icons.chevron_right), onPressed: shown == pages.length - 1 ? null : () => _turn(shown + 1)),
-        ]),
-      ),
-    ]);
+      );
+    });
   }
 }
