@@ -518,7 +518,7 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
 
   // ---------------------------------------------------------------- Read
 
-  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A), _gold = Color(0xFFE9C77B);
+  static const _paper = Color(0xFFFBF6EA), _ink = Color(0xFF2B241B), _leather = Color(0xFF6B2D1A), _sky = Color(0xFFBFE1F6), _spine = Color(0xFF7FB6DC), _navy = Color(0xFF1B3A5C);
 
   TextStyle _serif(double size, {FontWeight? weight, FontStyle? style, Color color = _ink}) =>
       GoogleFonts.ebGaramond(fontSize: size, height: 1.55, fontWeight: weight, fontStyle: style, color: color);
@@ -545,20 +545,20 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
   Widget _cover(_Book book) => Container(
         margin: const EdgeInsets.fromLTRB(10, 20, 20, 20),
         padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(border: Border.all(color: _gold, width: 2)),
+        decoration: BoxDecoration(border: Border.all(color: _navy, width: 2)),
         child: Container(
-          decoration: BoxDecoration(border: Border.all(color: _gold)),
+          decoration: BoxDecoration(border: Border.all(color: _navy)),
           alignment: Alignment.center,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(children: [
-              Text(book.title, textAlign: TextAlign.center, style: _serif(48, weight: FontWeight.w700, color: _gold).copyWith(height: 1.15)),
+              Text(book.title, textAlign: TextAlign.center, style: _serif(48, weight: FontWeight.w700, color: _navy).copyWith(height: 1.15)),
               const SizedBox(height: 20),
-              Container(width: 90, height: 2, color: _gold),
+              Container(width: 90, height: 2, color: _navy),
               const SizedBox(height: 20),
-              Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(14, color: _gold).copyWith(letterSpacing: 3)),
+              Text('AN AUTOBIOGRAPHY', textAlign: TextAlign.center, style: _serif(14, color: _navy).copyWith(letterSpacing: 3)),
               const SizedBox(height: 70),
-              Text(book.author, textAlign: TextAlign.center, style: _serif(24, color: _gold)),
+              Text(book.author, textAlign: TextAlign.center, style: _serif(24, color: _navy)),
             ]),
           ),
         ),
@@ -655,13 +655,13 @@ class _AutobiographyPageState extends State<AutobiographyPage> {
               child: Container(
                 margin: const EdgeInsets.all(12),
                 decoration: const BoxDecoration(
-                  color: _leather,
+                  color: _spine,
                   borderRadius: BorderRadius.all(Radius.circular(10)),
                   boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 24, offset: Offset(0, 10))],
                 ),
                 padding: const EdgeInsets.only(left: 10),
                 child: Container(
-                  color: i == 0 ? _leather : _paper,
+                  color: i == 0 ? _sky : _paper,
                   width: double.infinity,
                   height: double.infinity,
                   child: i == 0 ? _cover(book) : SingleChildScrollView(
